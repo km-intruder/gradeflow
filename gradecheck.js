@@ -70,13 +70,7 @@
     refresh();
   }catch(e){finalGrades=new Map();clear();message('최종 성적 파일 분석 실패: '+e.message,true)}
  }
- $('finalGradeFile').addEventListener('change',e=>receive(e.target.files?.[0]));
- const zone=$('finalGradeDropzone');
- zone.addEventListener('click',()=> $('finalGradeFile').click());
- zone.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('finalGradeFile').click()}});
- for(const name of ['dragenter','dragover'])zone.addEventListener(name,e=>{e.preventDefault();e.stopPropagation();zone.style.background='#dcecff';zone.style.borderColor='#174c91'});
- for(const name of ['dragleave','drop'])zone.addEventListener(name,e=>{e.preventDefault();e.stopPropagation();zone.style.background='#f5f9ff';zone.style.borderColor='#87a4cf'});
- zone.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();if(e.dataTransfer?.files?.length!==1){message('최종 성적 XLSX 파일 하나만 넣어 주세요.',true);return}receive(e.dataTransfer.files[0])});
+ window.gradeflowLoadFinalGrade=receive;
  $('officialPriority').addEventListener('change',refresh);
  $('calc').addEventListener('click',()=>queueMicrotask(refresh));
  $('file').addEventListener('change',()=>{clear();message('원점수 파일이 변경되었습니다. 성적을 다시 산출해 비교해 주세요.')});
