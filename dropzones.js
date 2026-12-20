@@ -27,6 +27,8 @@
     area.style.color=error?'#b42318':'#236a42';
   }
   async function handle(config,file){
+    const status=config.zone==='dropzone'?$('lmsDropStatus'):null;
+    if(status)status.textContent=file?'드롭한 파일: '+file.name:'파일을 찾지 못했습니다.';
     if(!file){feedback(config,'파일을 찾지 못했습니다. XLSX 파일 하나를 선택해 주세요.',true);return}
     if(!/\.xlsx$/i.test(file.name)){
       feedback(config,'지원하지 않는 파일 형식입니다: '+file.name+' · XLSX 파일을 넣어 주세요.',true);
@@ -40,10 +42,15 @@
     feedback(config,'파일 읽는 중: '+file.name);
     try{
       await loader(file);
+      if(status){
+        const resultText=$('msg')?.textContent||'';
+        status.textContent=(resultText.includes('인식 완료')?'파일 처리 완료: ':'파일 처리 결과: ')+file.name+' · '+resultText;
+      }
       // Each loader sets its own success / validation error message.
       if(config.zone==='dropzone' && $('file'))$('file').dataset.loadedName=file.name;
     }catch(e){
       feedback(config,'파일 처리 중 오류: '+(e?.message||String(e)),true);
+      if(status)status.textContent='파일 처리 오류: '+(e?.message||String(e));
     }
   }
   for(const config of areas){
