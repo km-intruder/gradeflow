@@ -145,13 +145,7 @@ async function receiveTemplate(file){
  try{clearPreview();el('templateSelectedName').textContent='선택된 파일: '+file.name;const buffer=await file.arrayBuffer();loadTemplate(buffer,file.name)}
  catch(e){info('파일 열기 실패: '+e.message,true)}
 }
-el('templateFile').addEventListener('change',()=>receiveTemplate(el('templateFile').files?.[0]));
-const schoolZone=el('templateDropzone');
-schoolZone.addEventListener('click',()=>el('templateFile').click());
-schoolZone.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el('templateFile').click()}});
-for(const eventName of ['dragenter','dragover'])schoolZone.addEventListener(eventName,e=>{e.preventDefault();e.stopPropagation();if(e.dataTransfer)e.dataTransfer.dropEffect='copy';schoolZone.style.background='#deebff';schoolZone.style.borderColor='#174c91'});
-for(const eventName of ['dragleave','drop'])schoolZone.addEventListener(eventName,e=>{e.preventDefault();e.stopPropagation();schoolZone.style.background='#f7fbff';schoolZone.style.borderColor='#9cb7d8'});
-schoolZone.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();const files=e.dataTransfer?.files;if(!files||files.length!==1){info('학교 성적 입력 양식 XLSX 파일 하나만 끌어다 놓으세요.',true);return}receiveTemplate(files[0])});
+window.gradeflowLoadTemplate=receiveTemplate;
 el('templateAnalyze').addEventListener('click',()=>{
  try{preview=preparedRows();renderTable();if(mapped.notFound.length)info('학번 불일치: '+mapped.notFound.join(', '),true);else if(mapped.mismatch.length)info('점수/출석 검토: '+mapped.mismatch.slice(0,6).join(' · '),true);else info('입력안 작성 완료. 항목별 점수를 수정한 뒤 상태가 모두 정상인지 확인하고 다운로드하세요.')}
  catch(e){clearPreview();info(e.message,true)}
