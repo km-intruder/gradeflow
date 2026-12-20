@@ -68,10 +68,10 @@ function preparedRows(){
   if(!Number.isFinite(att)){mismatch.push(id+' 출석 값 오류');out.push({ri,id,name,found:false,att:attVal});continue}
   if(Math.abs(att-student.attendance)>.01)mismatch.push(id+' 출석 불일치: 양식 '+att+' / LMS '+student.attendance);
   const base=el('templateBasis').value==='final'?student.final:student.raw;
-  const target=round2(base-att);
-  if(target<0||target>80)mismatch.push(id+' 직무역량 목표 '+target+'점 (허용 0~80)');
-  const parts=target>=0&&target<=80?splitCompetence(target,fields):fields.map(()=>0);
-  out.push({ri,id,name,found:true,att,student,base,target,parts,invalid:target<0||target>80});
+  const rawTarget=round2(base-att),target=Math.round(rawTarget);
+  if(rawTarget<0||rawTarget>80)mismatch.push(id+' 직무역량 목표 '+rawTarget+'점 (허용 0~80)');
+  const parts=rawTarget>=0&&rawTarget<=80?splitCompetence(target,fields):fields.map(()=>0);
+  out.push({ri,id,name,found:true,att,student,base,target,rawTarget,parts,invalid:rawTarget<0||rawTarget>80});
  }
  if(!out.length)throw Error('템플릿에 학생 목록이 없습니다.');
  if(out.filter(x=>x.found).length===0)throw Error('LMS와 템플릿 간에 일치하는 학번이 없습니다.');
@@ -82,12 +82,12 @@ function renderTable(){
  const body=el('templatePreview');body.replaceChildren();
  const headers=el('templatePreviewHead');headers.replaceChildren();
  const headerRow=headers.insertRow();
- ['학번','성명','출석','원점수','최종학점','기준 직무역량 합계',...mapped.fields.map(f=>f.name+' / '+f.max),'입력합계','차이','상태'].forEach(label=>{const th=document.createElement('th');th.textContent=label;headerRow.append(th)});
+ ['학번','성명','출석','원점수','최종학점','직무역량 목표(정수)',...mapped.fields.map(f=>f.name+' / '+f.max),'입력합계','차이','상태'].forEach(label=>{const th=document.createElement('th');th.textContent=label;headerRow.append(th)});
  preview.forEach((item,idx)=>{
   const tr=body.insertRow();tr.dataset.idx=idx;
   const put=v=>{tr.insertCell().textContent=v};
   put(item.id);put(item.name);put(item.att);put(item.found?item.student.raw:'—');put(item.found?item.student.grade:'—');put(item.found?item.target:'—');
-  mapped.fields.forEach((field,i)=>{const td=tr.insertCell();if(!item.found){td.textContent='—';return}const input=document.createElement('input');input.type='number';input.min=0;input.max=field.max;input.step='.01';input.style.width='68px';input.value=item.parts[i];input.setAttribute('aria-label',item.name+' '+field.name);input.addEventListener('input',()=>{item.parts[i]=input.value===''?NaN:Number(input.value);refreshTotals()});td.append(input)});
+  mapped.fields.forEach((field,i)=>{const td=tr.insertCell();if(!item.found){td.textContent='—';return}const input=document.createElement('input');input.type='number';input.min=0;input.max=field.max;input.step='1';input.style.width='68px';input.value=item.parts[i];input.setAttribute('aria-label',item.name+' '+field.name);input.addEventListener('input',()=>{item.parts[i]=input.value===''?NaN:Number(input.value);refreshTotals()});td.append(input)});
   tr.insertCell().className='partTotal';tr.insertCell().className='partDiff';tr.insertCell().className='partState';
  });
  refreshTotals();
@@ -100,8 +100,8 @@ function refreshTotals(){
   let problem=!item.found?'학번 불일치':item.invalid?'점수 범위 오류':'';
   if(item.found){
    found++;
-   item.parts.forEach((v,j)=>{if(!Number.isFinite(v)||v<0||v>mapped.fields[j].max+.001)problem='평가 배점 범위 오류'});
-   if(Math.abs(delta)>.011)problem=problem||'합계 불일치';
+   item.parts.forEach((v,j)=>{if(!Number.isInteger(v)||v<0||v>mapped.fields[j].max)problem='0 이상의 정수 및 배점 범위만 허용'});
+   if(delta!==0)problem=problem||'합계 불일치';
   }
   if(problem)errors++;
   tr.querySelector('.partTotal').textContent=item.found?subtotal:'—';
@@ -113,7 +113,7 @@ function refreshTotals(){
  const duplicate=unique.length!==new Set(unique).size;
  if(duplicate)errors++;
  const warnings=mapped.mismatch.length;
- el('templateStats').textContent='양식 학생 '+preview.length+'명 · 학번 일치 '+found+'명 · 입력 오류 '+errors+'건 · 출석/점수 검토 '+warnings+'건'+(duplicate?' · 중복 학번 발견':'');
+ el('templateStats').textContent='양식 학생 '+preview.length+'명 · 학번 일치 '+found+'명 · 입력 오류 '+errors+'건 · 출석/점수 검토 '+warnings+'건 · 소수점 총합은 정수 반올림 적용'+(duplicate?' · 중복 학번 발견':'');
  el('templateStats').style.color=errors||warnings?'#a23c16':'#1c6b42';
  el('templateDownload').disabled=errors>0||warnings>0;
 }
@@ -132,7 +132,7 @@ function fillTemplate(){
    if(j<fields.length){cell(0,h.start+j,fields[j].name);cell(1,h.start+j,'수행준거');cell(2,h.start+j,fields[j].max);cell(3,h.start+j,String((templateRows[3]||[])[h.start+j]||'직무역량 평가'))}
    else for(let r=0;r<4;r++)delete ws[address(r,h.start+j)];
  }
- for(const row of preview){if(!row.found)continue;cell(row.ri,h.grade,row.student.grade.replace(/0$/,''));row.parts.forEach((v,j)=>cell(row.ri,h.start+j,round2(v)));}
+ for(const row of preview){if(!row.found)continue;cell(row.ri,h.grade,row.student.grade.replace(/0$/,''));row.parts.forEach((v,j)=>cell(row.ri,h.start+j,v));}
  // 원본 스타일과 출석값은 유지. 템플릿에 원래 없던 열이 생겨도 ref 확장.
  const ref=XLSX.utils.decode_range(ws['!ref']||'A1:A1');ref.e.c=Math.max(ref.e.c,h.start+slots-1);ref.e.r=Math.max(ref.e.r,templateRows.length-1);ws['!ref']=XLSX.utils.encode_range(ref);
  XLSX.writeFile(wb,templateName.replace(/\.xlsx$/i,'')+'_GradeFlow_입력완료.xlsx',{cellStyles:true});
@@ -149,7 +149,7 @@ schoolZone.addEventListener('click',()=>el('templateFile').click());
 schoolZone.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el('templateFile').click()}});
 for(const eventName of ['dragenter','dragover'])schoolZone.addEventListener(eventName,e=>{e.preventDefault();e.stopPropagation();if(e.dataTransfer)e.dataTransfer.dropEffect='copy';schoolZone.style.background='#deebff';schoolZone.style.borderColor='#174c91'});
 for(const eventName of ['dragleave','drop'])schoolZone.addEventListener(eventName,e=>{e.preventDefault();e.stopPropagation();schoolZone.style.background='#f7fbff';schoolZone.style.borderColor='#9cb7d8'});
-schoolZone.addEventListener('drop',e=>{const files=e.dataTransfer?.files;if(!files||files.length!==1){info('학교 성적 입력 양식 XLSX 파일 하나만 끌어다 놓으세요.',true);return}receiveTemplate(files[0])});
+schoolZone.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();const files=e.dataTransfer?.files;if(!files||files.length!==1){info('학교 성적 입력 양식 XLSX 파일 하나만 끌어다 놓으세요.',true);return}receiveTemplate(files[0])});
 el('templateAnalyze').addEventListener('click',()=>{
  try{preview=preparedRows();renderTable();if(mapped.notFound.length)info('학번 불일치: '+mapped.notFound.join(', '),true);else if(mapped.mismatch.length)info('점수/출석 검토: '+mapped.mismatch.slice(0,6).join(' · '),true);else info('입력안 작성 완료. 항목별 점수를 수정한 뒤 상태가 모두 정상인지 확인하고 다운로드하세요.')}
  catch(e){clearPreview();info(e.message,true)}
