@@ -27,12 +27,12 @@ function readRows(ws){
  const end=ws['!ref']||'A1:A1';
  return XLSX.utils.sheet_to_json(ws,{header:1,defval:'',blankrows:true,range:end,raw:true});
 }
-function loadTemplate(file){
+function loadTemplate(file,filename){
  if(!file)return;
- if(!/\.xlsx$/i.test(file.name)){info('XLSX 파일만 사용할 수 있습니다.',true);return}
+ if(!/\.xlsx$/i.test(filename)){info('XLSX 파일만 사용할 수 있습니다.',true);return}
  try{
   template=XLSX.read(file instanceof ArrayBuffer?file:file,{type:'array',cellStyles:true});
-  templateName=el('templateFile').files?.[0]?.name||'성적입력양식.xlsx';
+  templateName=filename||'성적입력양식.xlsx';
   const ws=template.Sheets[template.SheetNames[0]];
   templateRows=readRows(ws);
   const h=templateHeaders();
@@ -137,7 +137,7 @@ function fillTemplate(){
  const ref=XLSX.utils.decode_range(ws['!ref']||'A1:A1');ref.e.c=Math.max(ref.e.c,h.start+slots-1);ref.e.r=Math.max(ref.e.r,templateRows.length-1);ws['!ref']=XLSX.utils.encode_range(ref);
  XLSX.writeFile(wb,templateName.replace(/\.xlsx$/i,'')+'_GradeFlow_입력완료.xlsx',{cellStyles:true});
 }
-el('templateFile').addEventListener('change',async()=>{const file=el('templateFile').files?.[0];if(!file)return;try{const buffer=await file.arrayBuffer();loadTemplate(buffer);templateName=file.name}catch(e){info('파일 열기 실패: '+e.message,true)}});
+el('templateFile').addEventListener('change',async()=>{const file=el('templateFile').files?.[0];if(!file)return;try{const buffer=await file.arrayBuffer();loadTemplate(buffer,file.name)}catch(e){info('파일 열기 실패: '+e.message,true)}});
 el('templateAnalyze').addEventListener('click',()=>{
  try{preview=preparedRows();renderTable();if(mapped.notFound.length)info('학번 불일치: '+mapped.notFound.join(', '),true);else if(mapped.mismatch.length)info('점수/출석 검토: '+mapped.mismatch.slice(0,6).join(' · '),true);else info('입력안 작성 완료. 항목별 점수를 수정한 뒤 상태가 모두 정상인지 확인하고 다운로드하세요.')}
  catch(e){clearPreview();info(e.message,true)}
