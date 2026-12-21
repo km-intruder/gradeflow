@@ -1,7 +1,7 @@
 'use strict';
 (function(){
  const $=id=>document.getElementById(id);
- let finalGrades=new Map(),finalRows=[],compared=[],fileName='';
+ let finalGrades=new Map(),finalRows=[],compared=[],fileName='',lastOfficialMode=null;
  const norm=v=>String(v??'').replace(/\s/g,'').trim();
  const canon=v=>{let s=norm(v).toUpperCase();if(s==='A0')s='A';if(s==='B0')s='B';if(s==='C0')s='C';if(s==='D0')s='D';return s};
  const allowed=new Set(['A+','A','B+','B','C+','C','D+','D','F']);
@@ -69,11 +69,11 @@
        entries.set(id,{id,name:String(row[cn]??''),grade});
     }
     if(!entries.size)throw Error('최종 성적이 입력된 학생을 찾지 못했습니다.');
-    finalGrades=entries;fileName=file.name;$('finalGradeFilename').textContent='선택한 파일: '+file.name;
+    finalGrades=entries;lastOfficialMode=officialMode;fileName=file.name;$('finalGradeFilename').textContent='선택한 파일: '+file.name;
     if(officialMode!==null&&$('mode').value!==officialMode){$('mode').value=officialMode;defaults();message('LMS 최종 성적 파일에 절대평가로 표기되어 있어 평가 방식을 자동 변경했습니다. 성적 산출을 다시 실행하세요.');}
     if(officialMode!==null)$('gradingModeDescription').textContent='LMS 최종 성적 파일에서 절대평가 확인: 학점 비율 제한 없이 원점수를 평가합니다.';
     refresh();
-  }catch(e){finalGrades=new Map();clear();message('최종 성적 파일 분석 실패: '+e.message,true)}
+  }catch(e){finalGrades=new Map();lastOfficialMode=null;clear();message('최종 성적 파일 분석 실패: '+e.message,true)}
  }
  window.gradeflowLoadFinalGrade=receive;
  $('officialPriority').addEventListener('change',refresh);
@@ -81,6 +81,6 @@
  $('file').addEventListener('change',()=>{clear();message('원점수 파일이 변경되었습니다. 성적을 다시 산출해 비교해 주세요.')});
  const observer=new MutationObserver(()=>{if(result.length&&finalGrades.size&&compared.length!==result.length)refresh()});
  observer.observe($('summary'),{childList:true,subtree:true});
- window.gradeflowGradeCheck={assertVerified,resolvedGrade,refresh,get hasFile(){return finalGrades.size>0}};
+ window.gradeflowGradeCheck={assertVerified,resolvedGrade,refresh,get hasFile(){return finalGrades.size>0},get gradingMode(){return finalGrades.size&&typeof lastOfficialMode==='string'?lastOfficialMode:null}};
  refresh();
 })();
