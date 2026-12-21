@@ -6,6 +6,7 @@ function snapshot(){return result.map(x=>{const effective=window.gradeflowGradeC
 function capInfo(){const limit=Number($('mode').value),denominator=$('include').checked?result.length:result.filter(s=>!s.forced).length,max=limit?Math.floor(denominator*limit/100):null,assigned=result.filter(s=>isA(window.gradeflowGradeCheck?.resolvedGrade(s)??s.grade)).length;return {limit,denominator,max,assigned,over:limit>0&&assigned>max}}
 function update(){const box=$('capStatus'),warning=$('editWarning'),changes=$('changedStudents');if(!result.length){box.textContent='성적 산출 후 A등급 상한과 현재 인원을 표시합니다.';warning.textContent='';changes.textContent='';$('downloadChanges').disabled=true;return}
 const c=capInfo(),list=snapshot();
+$('summary').textContent=G.map(g=>g+': '+result.filter(x=>x.grade===g).length+'명').join(' · ');
 box.textContent=c.limit?'A등급 상한 '+c.limit+'% · 기준 '+c.denominator+'명 · 허용 '+c.max+'명 · 현재 A+/A '+c.assigned+'명'+(c.over?' → '+(c.assigned-c.max)+'명 초과':' → 상한 이내'):'원점수 평가: A등급 상대평가 상한 미적용';
 box.style.color=c.over?'#b42318':'#236a42';
 warning.textContent=c.over?'주의: A등급 상한을 '+(c.assigned-c.max)+'명 초과했습니다. 학교 규정을 확인하고 필요할 경우 [상한 초과 예외 허용]을 체크하세요.':'';
