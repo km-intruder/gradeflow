@@ -9,7 +9,7 @@
  let state=null;
  function isGeneral(rows){const h=(rows[1]||[]).map(norm);return h.includes('학번')&&h.includes('이름')&&h.some(v=>/^중간\(?40\)?$/.test(v))&&h.some(v=>/^기말\(?40\)?$/.test(v))&&!rows[0]?.some(v=>norm(v).startsWith('직무역량평가'))}
  function reset(){
-  state=null;$('generalOptions').style.display='none';$('generalGradeSummary').textContent='';$('generalEditConfirm').checked=false;$('templateTypeStatus').textContent='';
+  state=null;$('generalOptions').style.display='none';$('generalBulkAdjustment').style.display='none';$('generalBulkResult').textContent='';$('generalAdjustmentStatus').textContent='';$('generalGradeSummary').textContent='';$('generalEditConfirm').checked=false;$('templateTypeStatus').textContent='';
  }
  function load(wb,source,rows,name){
   reset();
@@ -17,6 +17,7 @@
   const idx={id:h.indexOf('학번'),name:h.indexOf('이름'),mid:h.findIndex(v=>/^중간\(?40\)?$/.test(v)),fin:h.findIndex(v=>/^기말\(?40\)?$/.test(v))};
   if(Object.values(idx).some(v=>v<0))throw Error('일반 양식의 학번·이름·중간(40)·기말(40) 열을 찾지 못했습니다.');
   state={source,rows,name,idx,records:[],issues:[]};
+  $('generalBulkAdjustment').style.display='block';
   $('generalOptions').style.display='block';
   $('templateTypeStatus').textContent='자동 구분: 일반 성적 입력 양식 · 중간 40점 / 기말 40점';
   $('templateBasis').closest('label').style.display='none';
@@ -36,34 +37,40 @@
  }
  const gradeBounds={'A+':[95,100],'A':[90,94.99],'B+':[85,89.99],'B':[80,84.99],'C+':[75,79.99],'C':[70,74.99],'D+':[65,69.99],'D':[60,64.99],'F':[0,59.99]};
  function normalizeGrade(value){return String(value??'').trim().toUpperCase().replace(/0$/,'')}
+ function integerSpread(mid,fin,difference){
+  let m=Math.round(mid),f=Math.round(fin);
+  const delta=Math.round(difference);
+  let remaining=Math.abs(delta),sign=Math.sign(delta);
+  let midShare=Math.floor(remaining/2),finShare=remaining-midShare;
+  const capMid=sign>0?40-m:m,capFin=sign>0?40-f:f;
+  let takeMid=Math.min(midShare,capMid),takeFin=Math.min(finShare,capFin);
+  remaining-=takeMid+takeFin;
+  // Reallocate any overflow to the other assessment without exceeding 40 points.
+  const extraMid=Math.min(remaining,capMid-takeMid);takeMid+=extraMid;remaining-=extraMid;
+  const extraFin=Math.min(remaining,capFin-takeFin);takeFin+=extraFin;remaining-=extraFin;
+  if(remaining!==0)return null;
+  return {mid:m+sign*takeMid,fin:f+sign*takeFin,midDelta:sign*takeMid,finDelta:sign*takeFin};
+ }
  function propose(st){
   const target=normalizeGrade(st.official),bounds=gradeBounds[target];
   if(!bounds)return {error:'확정 학점 '+target+'을 해석할 수 없습니다.'};
   const original=r2(st.attendance+st.sourceMid+st.sourceFin),before=grade(original,st.attendance);
-  if(before===target)return {original,proposed:original,mid:st.sourceMid,fin:st.sourceFin,delta:0,before,after:before,changed:false};
+  if(before===target&&Number.isInteger(st.sourceMid)&&Number.isInteger(st.sourceFin))
+   return {original,proposed:original,mid:st.sourceMid,fin:st.sourceFin,delta:0,before,after:before,changed:false};
   if(st.attendance===0){
    if(target!=='F')return {error:'출석 0점이므로 F 외의 학점을 적용할 수 없습니다.'};
    return {original,proposed:original,mid:st.sourceMid,fin:st.sourceFin,delta:0,before,after:'F',changed:false};
   }
-  // Integer-only proposed assessment points, consistent with school's input sheet.
   const min=Math.max(0,Math.ceil(bounds[0]-st.attendance-1e-9));
   const max=Math.min(80,Math.floor(bounds[1]-st.attendance+1e-9));
   if(min>max)return {error:'출석 '+st.attendance+'점과 중간·기말 각 40점 배점으로 '+target+' 학점을 맞출 수 없습니다.'};
-  const current=st.sourceMid+st.sourceFin;
-  const needed=Math.min(max,Math.max(min,Math.round(current)));
-  let mid=st.sourceMid,fin=st.sourceFin,remaining=r2(needed-current);
-  // Prefer the last assessment (final exam), never exceed its 40-point maximum.
-  if(remaining>0){
-   const addFinal=Math.min(40-fin,remaining);fin=r2(fin+addFinal);remaining=r2(remaining-addFinal);
-   const addMid=Math.min(40-mid,remaining);mid=r2(mid+addMid);remaining=r2(remaining-addMid);
-  }else if(remaining<0){
-   const takeFinal=Math.min(fin,-remaining);fin=r2(fin-takeFinal);remaining=r2(remaining+takeFinal);
-   const takeMid=Math.min(mid,-remaining);mid=r2(mid-takeMid);remaining=r2(remaining+takeMid);
-  }
-  const proposed=r2(st.attendance+mid+fin),after=grade(proposed,st.attendance);
-  if(Math.abs(remaining)>0.000001||after!==target||mid<0||mid>40||fin<0||fin>40)
-   return {error:'배점 제약으로 확정 학점 '+target+'에 맞는 점수를 산출하지 못했습니다.'};
-  return {original,proposed,mid,fin,delta:r2(proposed-original),before,after,changed:mid!==st.sourceMid||fin!==st.sourceFin};
+  const current=st.sourceMid+st.sourceFin,rounded=Math.round(current);
+  const needed=Math.min(max,Math.max(min,rounded));
+  const divided=integerSpread(st.sourceMid,st.sourceFin,needed-rounded);
+  if(!divided)return {error:'중간·기말 정수 점수 배분이 불가능합니다.'};
+  const proposed=r2(st.attendance+divided.mid+divided.fin),after=grade(proposed,st.attendance);
+  if(after!==target)return {error:'확정 학점 '+target+'을 위한 정수 조정 결과가 일치하지 않습니다.'};
+  return {original,proposed,...divided,delta:r2(proposed-original),before,after,changed:divided.mid!==st.sourceMid||divided.fin!==st.sourceFin};
  }
  function prepare(){
   if(!state)throw Error('일반 성적 입력 양식을 업로드해 주세요.');
@@ -83,7 +90,6 @@
    if($('officialPriority').checked){
     const p=propose(record);record.proposal=p;
     if(p.error)issues.push(name+'('+id+'): '+p.error);
-    else if(p.changed){record.mid=p.mid;record.fin=p.fin;record.autoProposed=true}
    }
    records.push(record);
   }
@@ -100,7 +106,9 @@
    }
    for(const key of ['sum','raw','delta','official','calculated','status'])row.insertCell().className='general-'+key;
   });
-  $('generalEditConfirm').checked=false;refresh();
+  $('generalEditConfirm').checked=false;
+  $('generalBulkResult').textContent='원본 점수 유지 중입니다. 차이가 있는 학생은 아래 버튼으로 정수 배분안을 적용하세요.';
+  refresh();
   $('templateMessage').textContent=issues.length?'일반 성적 입력안 생성 완료. 오류: '+issues.slice(0,5).join(' · '):'일반 성적 입력안 생성 완료. 중간·기말 실제 점수와 LMS 최종 학점을 확인하세요.';
  }
  function refresh(){
@@ -127,6 +135,10 @@
    row.style.background=!valid?'#fff1f0':changed?(computed===normalizeGrade(st.official)?'#fff8e8':'#fff1f0'):'';
   });
   $('templateGradeStats').textContent='일반 성적 입력: '+state.records.length+'명 · 학점 환산 차이 '+gradeDifferences+'명 · 실제 점수 수정 '+edited+'명';
+  const pending=state.records.filter(st=>grade(r2(st.attendance+st.mid+st.fin),st.attendance)!==normalizeGrade(st.official)).length;
+  $('generalBulkSummary').textContent='확정 학점과 불일치 '+pending+'명 · 점수 변경 '+edited+'명 · 오류 '+(errors+state.issues.length)+'건';
+  $('generalDistributeDifference').disabled=!$('officialPriority').checked||!state.records.length;
+  $('generalAdjustmentStatus').textContent=$('officialPriority').checked?'LMS 최종 확정 학점 우선 적용 중 · 점수 차이 자동 배분은 하단 버튼으로 실행':'LMS 최종 확정 학점 우선 사용을 선택하면 정수 점수 배분 버튼이 활성화됩니다.';
   $('templateStats').textContent=(state.issues.length?state.issues.join(' · ')+' · ':'')+'중간·기말 40점 기준. 출석은 LMS 원점수에서 참고하며 학교 파일에는 기록하지 않습니다.';
   $('generalGradeSummary').textContent=(edited?('LMS 확정 학점 맞춤 점수 제안·변경 '+edited+'명: '+state.records.filter(x=>x.mid!==x.sourceMid||x.fin!==x.sourceFin).map(x=>x.name+'('+x.id+') '+r2(x.attendance+x.sourceMid+x.sourceFin)+'→'+r2(x.attendance+x.mid+x.fin)+'점').join(' / ')+' · 확인 체크 후 다운로드하세요. '):'')+(gradeDifferences?'학점 불일치 '+gradeDifferences+'명: '+explanations.join(' / '):'현재 중간·기말 합계와 LMS 확정 학점이 일치합니다.');
   $('templateDownload').disabled=errors>0||state.issues.length>0||(edited>0&&!$('generalEditConfirm').checked)||($('officialPriority').checked&&gradeDifferences>0);
@@ -148,6 +160,26 @@
   const a=document.createElement('a');a.href=url;a.download=state.name.replace(/\.xlsx$/i,'')+'_GradeFlow_일반성적입력.xlsx';a.style.display='none';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
   return a.download;
  }
+ function distributeAll(){
+  if(!state||!state.records.length){$('generalBulkResult').textContent='먼저 일반 성적 입력안을 생성해 주세요.';return}
+  if(!$('officialPriority').checked){$('generalBulkResult').textContent='3번 학점 비교에서 LMS 최종 확정 학점 우선 사용을 선택하세요.';return}
+  let applied=0;const failed=[];
+  for(const st of state.records){
+   const p=propose(st);
+   if(p.error){failed.push(st.name+'('+st.id+'): '+p.error);continue}
+   if(p.changed){
+    st.mid=p.mid;st.fin=p.fin;st.autoProposed=true;applied++;
+   }
+  }
+  for(let i=0;i<state.records.length;i++){
+   const inputs=$('templatePreview').rows[i]?.querySelectorAll('input[type=number]');
+   if(inputs?.length===2){inputs[0].value=state.records[i].mid;inputs[1].value=state.records[i].fin}
+  }
+  $('generalEditConfirm').checked=false;
+  refresh();
+  $('generalBulkResult').textContent='정수 점수 배분 적용 '+applied+'명'+(failed.length?' · 불가 '+failed.length+'명: '+failed.slice(0,3).join(' / '):'')+' · 출석은 변경하지 않았습니다. 조정 결과를 확인하고 변경 확인란을 체크하세요.';
+ }
+ $('generalDistributeDifference').addEventListener('click',distributeAll);
  $('generalEditConfirm').addEventListener('change',refresh);
  $('officialPriority').addEventListener('change',()=>{if(state&&state.records.length){try{prepare()}catch(e){$('templateMessage').textContent=e.message;$('templateDownload').disabled=true}}});
  window.gradeflowGeneral={isGeneral,load,prepare,download,reset,get active(){return !!state}};
