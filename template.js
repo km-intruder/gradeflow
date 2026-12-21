@@ -57,6 +57,7 @@ function preparedRows(){
  if(!template)throw Error('실제 성적 입력용 XLSX 양식을 선택하세요.');
  if(!result.length)throw Error('먼저 LMS 성적 파일을 불러와 성적 산출을 진행하세요.');
  window.gradeflowGradeCheck.assertVerified();
+ window.gradeflowReview?.assertAllowed();
  if(!validateCompetencies())throw Error('직무역량 배점 합계는 80점이며 항목명 중복은 허용되지 않습니다.');
  const h=templateHeaders(),fields=competenceConfig(),lookup=new Map(result.map(st=>[norm(st.id),st]));
  const out=[],notFound=[],mismatch=[];
