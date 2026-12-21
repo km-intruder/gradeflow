@@ -27,6 +27,34 @@ function readRows(ws){
  const end=ws['!ref']||'A1:A1';
  return XLSX.utils.sheet_to_json(ws,{header:1,defval:'',blankrows:true,range:end,raw:true});
 }
+function initializeTemplateType(){
+ if(!template||!templateRows.length)return;
+ const requested=el('templateTypeMode').value;
+ const detected=window.gradeflowGeneral?.isGeneral(templateRows)?'general':'competency';
+ const selected=requested==='auto'?detected:requested;
+ clearPreview();
+ el('templateTypeUploadStatus').textContent='선택: '+(requested==='auto'?'자동 판별':'직접 선택')+' · '+(selected==='general'?'일반 성적 입력':'역량기반 성적 입력');
+ if(selected==='general'){
+  if(detected!=='general')throw Error('일반 성적 양식의 학번·이름·중간(40)·기말(40) 열을 확인할 수 없습니다. 3번 양식 또는 유형을 확인하세요.');
+  window.gradeflowGeneral.load(template,templateSource,templateRows,templateName);
+  return;
+ }
+ const h=templateHeaders();
+ el('templateTypeStatus').textContent='선택: '+(requested==='auto'?'자동 판별':'직접 선택')+' · 역량기반 성적 입력 양식';
+ const existing=(templateRows[0]||[]).slice(h.start).filter(v=>norm(v).startsWith('직무역량평가'));
+ const count=existing.length||2;
+ if(count>12)throw Error('템플릿 직무역량 항목이 12개보다 많습니다.');
+ configureCompetencies(count);
+ const labels=el('skillFields').children;
+ for(let i=0;i<count;i++){
+  const val=norm((templateRows[0]||[])[h.start+i]);
+  if(val){const stage=String((templateRows[0]||[])[h.start+i]).trim(),criterion=String((templateRows[3]||[])[h.start+i]??'').trim();labels[i].querySelector('.skillName').value=criterion?stage+' - '+criterion:stage+' ('+(i+1)+')'}
+  const p=num((templateRows[2]||[])[h.start+i]);
+  if(Number.isFinite(p)&&p>0)labels[i].querySelector('.skillMax').value=p;
+ }
+ validSkillsFromTemplate();
+ info('역량기반 양식 불러오기 완료: '+(templateRows.length-4)+'개 학생 행 · 직무역량 '+count+'개 항목. [입력안 생성·확인]을 클릭하세요.');
+}
 function loadTemplate(file,filename){
  if(!file)return;
  if(!/\.xlsx$/i.test(filename)){info('XLSX 파일만 사용할 수 있습니다.',true);return}
@@ -36,24 +64,13 @@ function loadTemplate(file,filename){
   templateName=filename||'성적입력양식.xlsx';
   const ws=template.Sheets[template.SheetNames[0]];
   templateRows=readRows(ws);
-  if(window.gradeflowGeneral?.isGeneral(templateRows)){clearPreview();window.gradeflowGeneral.load(template,templateSource,templateRows,templateName);return}
-  el('templateTypeStatus').textContent='자동 구분: 역량기반 성적 입력 양식 · 직무역량 평가와 출석 점수';
-  const h=templateHeaders();
-  const existing=(templateRows[0]||[]).slice(h.start).filter(v=>norm(v).startsWith('직무역량평가'));
-  const count=existing.length||2;
-  if(count>12)throw Error('템플릿 직무역량 항목이 12개보다 많습니다.');
-  configureCompetencies(count);
-  const labels=el('skillFields').children;
-  for(let i=0;i<count;i++){
-   const val=norm((templateRows[0]||[])[h.start+i]);
-   if(val){const stage=String((templateRows[0]||[])[h.start+i]).trim(),criterion=String((templateRows[3]||[])[h.start+i]??'').trim();labels[i].querySelector('.skillName').value=criterion?stage+' - '+criterion:stage+' ('+(i+1)+')'}
-   const p=num((templateRows[2]||[])[h.start+i]);
-   if(Number.isFinite(p)&&p>0)labels[i].querySelector('.skillMax').value=p;
-  }
-  validSkillsFromTemplate();
-  clearPreview();
-  info('입력 양식 불러오기 완료: '+(templateRows.length-4)+'개 학생 행 · 직무역량 '+count+'개 항목. 성적 산출 후 [입력안 생성·확인]을 클릭하세요.');
- }catch(e){template=null;templateSource=null;templateRows=[];clearPreview();info('양식 분석 실패: '+e.message,true)}
+  initializeTemplateType();
+ }catch(e){
+  window.gradeflowGeneral?.reset();
+  el('templateDownload').disabled=true;
+  el('templateTypeUploadStatus').textContent='양식 유형 확인 필요: '+e.message;
+  info('양식 분석 실패: '+e.message,true);
+ }
 }
 function validSkillsFromTemplate(){if(typeof validateCompetencies==='function')validateCompetencies()}
 function preparedRows(){
@@ -281,12 +298,13 @@ el('templateDownload').addEventListener('click',()=>{
   console.error('GradeFlow school-template export:',e);
  }
 });
-el('calc').addEventListener('click',()=>{clearPreview('성적 산출 결과가 변경되었으므로 양식 입력안을 다시 생성해 주세요.')});
-el('file').addEventListener('change',()=>{clearPreview('LMS 성적 파일이 바뀌었습니다. 성적 산출 후 양식 입력안을 다시 생성하세요.')});
+el('calc').addEventListener('click',()=>{if(template&&templateRows.length){try{initializeTemplateType();info('성적 산출 결과가 변경되어 입력안을 초기화했습니다. 3번 파일은 유지됩니다. [입력안 생성·확인]을 클릭하세요.')}catch(e){info('양식 다시 확인 필요: '+e.message,true)}}else clearPreview('성적 산출 결과가 변경되었습니다. 3번 양식을 업로드해 주세요.')});
+el('file').addEventListener('change',()=>{if(template&&templateRows.length){try{initializeTemplateType()}catch(e){info('양식 다시 확인 필요: '+e.message,true)}}else clearPreview('LMS 성적 파일이 바뀌었습니다. 성적 산출 후 양식 입력안을 다시 생성하세요.')});
 el('skillFields').addEventListener('input',()=>clearPreview('직무역량 항목이 변경되었습니다. 입력안을 다시 생성하세요.'));
 el('applySkillCount').addEventListener('click',()=>clearPreview('배점 구성을 변경했습니다. 입력안을 다시 생성하세요.'));
 el('skillReset').addEventListener('click',()=>clearPreview('배점 구성을 초기화했습니다. 입력안을 다시 생성하세요.'));
-el('templateBasis').addEventListener('change',()=>clearPreview('기준 점수를 변경했습니다. 입력안을 다시 생성하세요.'));
+el('templateBasis').addEventListener('change',()=>{if(!window.gradeflowGeneral?.active)clearPreview('기준 점수를 변경했습니다. 입력안을 다시 생성하세요.')});
+el('templateTypeMode').addEventListener('change',()=>{if(template&&templateRows.length){try{initializeTemplateType()}catch(e){window.gradeflowGeneral?.reset();el('templateDownload').disabled=true;info('선택한 양식 유형이 일치하지 않습니다: '+e.message,true)}}else el('templateTypeUploadStatus').textContent='선택한 유형으로 3번 XLSX 파일을 업로드하세요.'});
 el('templateGradeException').addEventListener('change',refreshTotals);
 el('templateAttendanceConfirm').addEventListener('change',refreshTotals);
 })();
