@@ -10,7 +10,7 @@ const round2=v=>Math.round((v+Number.EPSILON)*100)/100;
 const scoreOf=(cell)=>{if(!cell)return '';if(cell.t==='n')return cell.v;if(cell.t==='s'||cell.t==='str')return cell.v??'';return cell.v??''};
 const address=(r,c)=>cc(c)+(r+1);
 function info(m,failed=false){el('templateMessage').textContent=m;el('templateMessage').style.color=failed?'#b42318':'#236a42'}
-function clearPreview(message=''){preview=[];el('templatePreview').replaceChildren();el('templateStats').textContent='';el('templateDownload').disabled=true;if(message)info(message)}
+function clearPreview(message=''){preview=[];mapped=null;el('templatePreview').replaceChildren();el('templatePreviewHead').replaceChildren();el('templateStats').textContent='';el('templateGradeStats').textContent='';el('templateGradeException').checked=false;el('templateDownload').disabled=true;if(message)info(message)}
 function templateHeaders(){
  const headers=(templateRows[0]||[]).map(norm);
  const id=headers.indexOf('학번'), name=headers.findIndex(v=>v==='성명'||v==='이름');
@@ -85,45 +85,73 @@ function renderTable(){
  const body=el('templatePreview');body.replaceChildren();
  const headers=el('templatePreviewHead');headers.replaceChildren();
  const headerRow=headers.insertRow();
- ['학번','성명','출석','원점수','최종학점','직무역량 목표(정수)',...mapped.fields.map(f=>f.name+' / '+f.max),'입력합계','차이','상태'].forEach(label=>{const th=document.createElement('th');th.textContent=label;headerRow.append(th)});
+ ['학번','성명','출석','원점수','확정 학점','직무역량 목표(정수)',...mapped.fields.map(f=>f.name+' / '+f.max),'직무역량 합계','목표 대비','출석+직무역량 총점','총점 환산 학점','학점 일치','상태'].forEach(label=>{const th=document.createElement('th');th.textContent=label;headerRow.append(th)});
  preview.forEach((item,idx)=>{
   const tr=body.insertRow();tr.dataset.idx=idx;
   const put=v=>{tr.insertCell().textContent=v};
   put(item.id);put(item.name);put(item.att);put(item.found?item.student.raw:'—');put(item.found?item.student.grade:'—');put(item.found?item.target:'—');
   mapped.fields.forEach((field,i)=>{const td=tr.insertCell();if(!item.found){td.textContent='—';return}const input=document.createElement('input');input.type='number';input.min=0;input.max=field.max;input.step='1';input.style.width='68px';input.value=item.parts[i];input.setAttribute('aria-label',item.name+' '+field.name);input.addEventListener('input',()=>{item.parts[i]=input.value===''?NaN:Number(input.value);refreshTotals()});td.append(input)});
-  tr.insertCell().className='partTotal';tr.insertCell().className='partDiff';tr.insertCell().className='partState';
+  tr.insertCell().className='partTotal';tr.insertCell().className='partDiff';tr.insertCell().className='overallTotal';tr.insertCell().className='computedGrade';tr.insertCell().className='gradeMatch';tr.insertCell().className='partState';
  });
  refreshTotals();
 }
+function normalizeGrade(value){return String(value??'').trim().replace(/0$/,'').toUpperCase()}
+function scoreGrade(value,attendance){
+ if(attendance===0)return 'F';
+ if(!Number.isFinite(value)||value<0||value>100)return '검토';
+ for(let i=0;i<L.length;i++)if(value>=L[i])return normalizeGrade(G[i]);
+ return 'F';
+}
 function refreshTotals(){
- let errors=0,found=0;preview.forEach((item,i)=>{
+ let errors=0,found=0,gradeMismatch=0,gradeMatch=0;
+ const exception=el('templateGradeException').checked;
+ preview.forEach((item,i)=>{
   const tr=el('templatePreview').rows[i];if(!tr)return;
-  const subtotal=round2((item.parts||[]).reduce((s,v)=>s+v,0));
+  const points=item.parts||[];
+  const subtotal=points.every(Number.isFinite)?points.reduce((a,b)=>a+b,0):NaN;
   const delta=item.found?round2(subtotal-item.target):null;
+  const total=item.found?round2(item.att+subtotal):NaN;
+  const computed=item.found?scoreGrade(total,item.att):'—';
+  const expected=item.found?normalizeGrade(item.student.grade):'—';
+  const same=item.found&&computed===expected;
   let problem=!item.found?'학번 불일치':item.invalid?'점수 범위 오류':'';
   if(item.found){
    found++;
-   item.parts.forEach((v,j)=>{if(!Number.isInteger(v)||v<0||v>mapped.fields[j].max)problem='0 이상의 정수 및 배점 범위만 허용'});
-   if(delta!==0)problem=problem||'합계 불일치';
+   points.forEach((v,j)=>{if(!Number.isInteger(v)||v<0||v>mapped.fields[j].max)problem='정수/항목 배점 오류'});
+   if(!Number.isFinite(total)||total<0||total>100)problem=problem||'총점 0~100점 범위 오류';
+   if(Number.isFinite(delta)&&delta!==0)problem=problem||'직무역량 목표 합계 불일치';
+   if(!Number.isFinite(delta))problem=problem||'입력 점수 오류';
+   if(item.att===0&&expected!=='F')problem=problem||'출석 0점: F 필수';
+   if(same)gradeMatch++;else{
+    gradeMismatch++;
+    if(!exception)problem=problem||'최종 학점 불일치';
+   }
   }
   if(problem)errors++;
-  tr.querySelector('.partTotal').textContent=item.found?subtotal:'—';
-  tr.querySelector('.partDiff').textContent=item.found?delta:'—';
+  tr.querySelector('.partTotal').textContent=Number.isFinite(subtotal)?subtotal:'입력 오류';
+  tr.querySelector('.partDiff').textContent=item.found&&Number.isFinite(delta)?delta:'—';
+  tr.querySelector('.overallTotal').textContent=item.found&&Number.isFinite(total)?total:'—';
+  tr.querySelector('.computedGrade').textContent=computed;
+  tr.querySelector('.gradeMatch').textContent=item.found?(same?'일치':'불일치'):'—';
+  tr.querySelector('.gradeMatch').style.color=same?'#21663f':'#b42318';
   tr.querySelector('.partState').textContent=problem||'정상';
-  tr.style.background=problem?'#fff1f0':'';
+  tr.style.background=problem?'#fff1f0':(!same&&item.found?'#fff8e8':'');
  });
- const unique=preview.filter(p=>p.found).map(p=>p.id);
- const duplicate=unique.length!==new Set(unique).size;
+ const matchedIds=preview.filter(p=>p.found).map(p=>p.id);
+ const duplicate=matchedIds.length!==new Set(matchedIds).size;
  if(duplicate)errors++;
  const warnings=mapped.mismatch.length;
- el('templateStats').textContent='양식 학생 '+preview.length+'명 · 학번 일치 '+found+'명 · 입력 오류 '+errors+'건 · 출석/점수 검토 '+warnings+'건 · 소수점 총합은 정수 반올림 적용'+(duplicate?' · 중복 학번 발견':'');
+ const totalInfo='양식 학생 '+preview.length+'명 · 학번 일치 '+found+'명 · 입력 오류 '+errors+'건 · 출석/점수 검토 '+warnings+'건 · 소수점 직무역량 목표는 정수 반올림 적용';
+ el('templateStats').textContent=totalInfo+(duplicate?' · 학번 중복 발견':'');
  el('templateStats').style.color=errors||warnings?'#a23c16':'#1c6b42';
- el('templateDownload').disabled=errors>0||warnings>0;
+ el('templateGradeStats').textContent='출석+직무역량 총점으로 환산한 학점: 일치 '+gradeMatch+'명 · 불일치 '+gradeMismatch+'명'+(gradeMismatch?(exception?' · 상대평가 예외 확인됨':' · 개별 점수 또는 성적 기준 확인 필요'):' · 전원 일치');
+ el('templateGradeStats').style.color=gradeMismatch?'#b42318':'#226a42';
+ el('templateDownload').disabled=errors>0||warnings>0||duplicate;
 }
 function fillTemplate(){
  if(!template||!preview.length||!mapped)throw Error('입력안을 먼저 생성하세요.');
  refreshTotals();
- if(el('templateDownload').disabled)throw Error('학번·출석 비교·점수 합계 오류를 확인하세요.');
+ if(el('templateDownload').disabled)throw Error('출석+직무역량 최종 합계, 환산 학점 및 학생별 오류를 확인하세요.');
  const wb=XLSX.read(XLSX.write(template,{type:'array',bookType:'xlsx',cellStyles:true}),{type:'array',cellStyles:true});
  const ws=wb.Sheets[wb.SheetNames[0]],{h,fields}=mapped;
  function cell(r,c,v){const ref=address(r,c),old=ws[ref]||{};ws[ref]={...old,t:typeof v==='number'?'n':'s',v};delete ws[ref].f}
@@ -158,4 +186,5 @@ el('skillFields').addEventListener('input',()=>clearPreview('직무역량 항목
 el('applySkillCount').addEventListener('click',()=>clearPreview('배점 구성을 변경했습니다. 입력안을 다시 생성하세요.'));
 el('skillReset').addEventListener('click',()=>clearPreview('배점 구성을 초기화했습니다. 입력안을 다시 생성하세요.'));
 el('templateBasis').addEventListener('change',()=>clearPreview('기준 점수를 변경했습니다. 입력안을 다시 생성하세요.'));
+el('templateGradeException').addEventListener('change',refreshTotals);
 })();
