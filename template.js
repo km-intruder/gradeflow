@@ -44,7 +44,7 @@ function loadTemplate(file,filename){
   const labels=el('skillFields').children;
   for(let i=0;i<count;i++){
    const val=norm((templateRows[0]||[])[h.start+i]);
-   if(val)labels[i].querySelector('.skillName').value=String((templateRows[0]||[])[h.start+i]);
+   if(val){const stage=String((templateRows[0]||[])[h.start+i]).trim(),criterion=String((templateRows[3]||[])[h.start+i]??'').trim();labels[i].querySelector('.skillName').value=criterion?stage+' - '+criterion:stage+' ('+(i+1)+')'}
    const p=num((templateRows[2]||[])[h.start+i]);
    if(Number.isFinite(p)&&p>0)labels[i].querySelector('.skillMax').value=p;
   }
