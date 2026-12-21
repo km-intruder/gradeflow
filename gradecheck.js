@@ -69,7 +69,7 @@
        entries.set(id,{id,name:String(row[cn]??''),grade});
     }
     if(!entries.size)throw Error('최종 성적이 입력된 학생을 찾지 못했습니다.');
-    finalGrades=entries;lastOfficialMode=officialMode;fileName=file.name;$('finalGradeFilename').textContent='선택한 파일: '+file.name;
+    finalGrades=entries;lastOfficialMode=officialMode;fileName=file.name;if(officialMode==='0')$('officialPriority').checked=true;$('finalGradeFilename').textContent='선택한 파일: '+file.name;
     if(officialMode!==null&&$('mode').value!==officialMode){$('mode').value=officialMode;defaults();message('LMS 최종 성적 파일에 절대평가로 표기되어 있어 평가 방식을 자동 변경했습니다. 성적 산출을 다시 실행하세요.');}
     if(officialMode!==null)$('gradingModeDescription').textContent='LMS 최종 성적 파일에서 절대평가 확인: 학점 비율 제한 없이 원점수를 평가합니다.';
     refresh();
