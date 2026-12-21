@@ -103,6 +103,7 @@ function scoreGrade(value,attendance){
  return 'F';
 }
 function refreshTotals(){
+ if(!mapped||!preview.length){el('templateGradeStats').textContent='입력안을 생성하면 출석 포함 최종 합계와 학점을 검증합니다.';el('templateDownload').disabled=true;return}
  let errors=0,found=0,gradeMismatch=0,gradeMatch=0;
  const exception=el('templateGradeException').checked;
  preview.forEach((item,i)=>{
@@ -154,6 +155,8 @@ function fillTemplate(){
  if(el('templateDownload').disabled)throw Error('출석+직무역량 최종 합계, 환산 학점 및 학생별 오류를 확인하세요.');
  const wb=XLSX.read(XLSX.write(template,{type:'array',bookType:'xlsx',cellStyles:true}),{type:'array',cellStyles:true});
  const ws=wb.Sheets[wb.SheetNames[0]],{h,fields}=mapped;
+ const audit=[['학번','이름','출석 점수','직무역량 합계','최종 합산 점수','점수 기준 환산 학점','최종 확정 학점','학점 일치','상대평가 예외 확인'],...preview.filter(row=>row.found).map(row=>{const sum=row.parts.reduce((a,b)=>a+b,0),overall=round2(row.att+sum),computed=scoreGrade(overall,row.att),confirmed=normalizeGrade(row.student.grade);return [row.id,row.name,row.att,sum,overall,computed,confirmed,computed===confirmed?'일치':'불일치',computed!==confirmed&&el('templateGradeException').checked?'Y':'N']})];
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(audit),'출석포함 학점 검증');
  function cell(r,c,v){const ref=address(r,c),old=ws[ref]||{};ws[ref]={...old,t:typeof v==='number'?'n':'s',v};delete ws[ref].f}
  // 기존 직무역량 표시는 작성한 개수만큼 갱신, 남아 있는 구(舊) 항목 정보는 정리
  const existing=(templateRows[0]||[]).slice(h.start).filter(v=>norm(v).startsWith('직무역량평가')).length;
