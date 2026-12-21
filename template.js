@@ -71,10 +71,15 @@ function preparedRows(){
   if(!Number.isFinite(att)){mismatch.push(id+' 출석 값 오류');out.push({ri,id,name,found:false,att:attVal});continue}
   if(Math.abs(att-student.attendance)>.01)mismatch.push(id+' 출석 불일치: 양식 '+att+' / LMS '+student.attendance);
   const base=el('templateBasis').value==='final'?student.final:student.raw;
-  const rawTarget=round2(base-att),target=Math.round(rawTarget);
-  if(rawTarget<0||rawTarget>80)mismatch.push(id+' 직무역량 목표 '+rawTarget+'점 (허용 0~80)');
-  const parts=rawTarget>=0&&rawTarget<=80?splitCompetence(target,fields):fields.map(()=>0);
-  out.push({ri,id,name,found:true,att,student,base,target,rawTarget,parts,minusOne:false,gradeAligned:false,alignmentChange:0,invalid:rawTarget<0||rawTarget>80});
+  const rawTarget=round2(base-att);
+  // Relative grading may produce a corrected total above attendance + 80.
+  // Clamp competency points only when the resulting grade remains the same.
+  const capped=rawTarget>80&&scoreGrade(att+80,att)===normalizeGrade(student.grade);
+  const target=capped?80:Math.round(rawTarget);
+  const invalid=rawTarget<0||(rawTarget>80&&!capped);
+  if(invalid)mismatch.push(id+' '+name+': 보정 총점 '+base+'점, 출석 '+att+'점. 직무역량 최대 80점으로 확정 학점 '+normalizeGrade(student.grade)+'을 유지할 수 없습니다.');
+  const parts=!invalid?splitCompetence(target,fields):fields.map(()=>0);
+  out.push({ri,id,name,found:true,att,student,base,target,rawTarget,parts,capped,minusOne:false,gradeAligned:false,alignmentChange:0,invalid});
  }
  if(!out.length)throw Error('템플릿에 학생 목록이 없습니다.');
  if(out.filter(x=>x.found).length===0)throw Error('LMS와 템플릿 간에 일치하는 학번이 없습니다.');
@@ -85,11 +90,11 @@ function renderTable(){
  const body=el('templatePreview');body.replaceChildren();
  const headers=el('templatePreviewHead');headers.replaceChildren();
  const headerRow=headers.insertRow();
- ['학번','성명','출석','원점수','확정 학점','직무역량 목표(정수)',...mapped.fields.map(f=>f.name+' / '+f.max),'직무역량 합계','목표 대비','-1점 조정','출석+직무역량 총점','총점 환산 학점','학점 일치','확정 학점 맞춤','상태'].forEach(label=>{const th=document.createElement('th');th.textContent=label;headerRow.append(th)});
+ ['학번','성명','출석','원점수','확정 학점','원래 보정 총점','배점 상한 처리','직무역량 목표(정수)',...mapped.fields.map(f=>f.name+' / '+f.max),'직무역량 합계','목표 대비','-1점 조정','출석+직무역량 총점','총점 환산 학점','학점 일치','확정 학점 맞춤','상태'].forEach(label=>{const th=document.createElement('th');th.textContent=label;headerRow.append(th)});
  preview.forEach((item,idx)=>{
   const tr=body.insertRow();tr.dataset.idx=idx;
   const put=v=>{tr.insertCell().textContent=v};
-  put(item.id);put(item.name);put(item.att);put(item.found?item.student.raw:'—');put(item.found?item.student.grade:'—');put(item.found?item.target:'—');
+  put(item.id);put(item.name);put(item.att);put(item.found?item.student.raw:'—');put(item.found?item.student.grade:'—');put(item.found?item.base:'—');put(item.found?(item.capped?'최대 '+(item.att+80)+'점 적용':'—'):'—');put(item.found?item.target:'—');
   mapped.fields.forEach((field,i)=>{const td=tr.insertCell();if(!item.found){td.textContent='—';return}const input=document.createElement('input');input.type='number';input.min=0;input.max=field.max;input.step='1';input.style.width='68px';input.value=item.parts[i];input.setAttribute('aria-label',item.name+' '+field.name);input.addEventListener('input',()=>{if(item.minusOne){item.minusOne=false;item.minusOneIndex=-1}item.gradeAligned=false;item.alignmentChange=0;item.parts[i]=input.value===''?NaN:Number(input.value);refreshTotals()});td.append(input)});
   tr.insertCell().className='partTotal';tr.insertCell().className='partDiff';
   const adjustCell=tr.insertCell();adjustCell.className='minusOneCell';
@@ -184,14 +189,15 @@ function refreshTotals(){
   tr.querySelector('.computedGrade').textContent=computed;
   tr.querySelector('.gradeMatch').textContent=item.found?(same?'일치':'불일치'):'—';
   tr.querySelector('.gradeMatch').style.color=same?'#21663f':'#b42318';
-  tr.querySelector('.partState').textContent=problem||(item.gradeAligned?'정상 (학점 맞춤 '+(item.alignmentChange>=0?'+':'')+item.alignmentChange+'점)':item.minusOne?'정상 (-1점 조정)':'정상');
+  tr.querySelector('.partState').textContent=problem||(item.gradeAligned?'정상 (학점 맞춤 '+(item.alignmentChange>=0?'+':'')+item.alignmentChange+'점)':item.minusOne?'정상 (-1점 조정)':item.capped?'정상 (80점 상한 반영)':'정상');
   tr.style.background=problem?'#fff1f0':(!same&&item.found?'#fff8e8':'');
  });
  const matchedIds=preview.filter(p=>p.found).map(p=>p.id);
  const duplicate=matchedIds.length!==new Set(matchedIds).size;
  if(duplicate)errors++;
  const warnings=mapped.mismatch.length;
- const totalInfo='양식 학생 '+preview.length+'명 · 학번 일치 '+found+'명 · 입력 오류 '+errors+'건 · 출석/점수 검토 '+warnings+'건 · 소수점 직무역량 목표는 정수 반올림 적용';
+ const cappedCount=preview.filter(x=>x.capped).length;
+ const totalInfo='양식 학생 '+preview.length+'명 · 학번 일치 '+found+'명 · 입력 오류 '+errors+'건 · 출석/점수 검토 '+warnings+'건 · 배점 상한 자동 조정 '+cappedCount+'명 · 소수점 직무역량 목표는 정수 반올림 적용';
  el('templateStats').textContent=totalInfo+(duplicate?' · 학번 중복 발견':'');
  el('templateStats').style.color=errors||warnings?'#a23c16':'#1c6b42';
  el('templateGradeStats').textContent='출석+직무역량 총점으로 환산한 학점: 일치 '+gradeMatch+'명 · 불일치 '+gradeMismatch+'명'+(gradeMismatch?(exception?' · 상대평가 예외 확인됨':' · 개별 점수 또는 성적 기준 확인 필요'):' · 전원 일치');
@@ -205,7 +211,7 @@ function fillTemplate(){
  if(el('templateDownload').disabled)throw Error('출석+직무역량 최종 합계, 환산 학점 및 학생별 오류를 확인하세요.');
  const wb=XLSX.read(XLSX.write(template,{type:'array',bookType:'xlsx',cellStyles:true}),{type:'array',cellStyles:true});
  const ws=wb.Sheets[wb.SheetNames[0]],{h,fields}=mapped;
- const audit=[['학번','이름','출석 점수','직무역량 합계','최종 합산 점수','점수 기준 환산 학점','최종 확정 학점','학점 일치','상대평가 예외 확인','-1점 조정','학점 구간 맞춤 조정점수'],...preview.filter(row=>row.found).map(row=>{const sum=row.parts.reduce((a,b)=>a+b,0),overall=round2(row.att+sum),computed=scoreGrade(overall,row.att),confirmed=normalizeGrade(row.student.grade);return [row.id,row.name,row.att,sum,overall,computed,confirmed,computed===confirmed?'일치':'불일치',computed!==confirmed&&el('templateGradeException').checked?'Y':'N',row.minusOne?'Y':'N',row.gradeAligned?row.alignmentChange:0]})];
+ const audit=[['학번','이름','출석 점수','직무역량 합계','최종 합산 점수','원래 보정 총점','배점 상한 자동 조정','점수 기준 환산 학점','최종 확정 학점','학점 일치','상대평가 예외 확인','-1점 조정','학점 구간 맞춤 조정점수'],...preview.filter(row=>row.found).map(row=>{const sum=row.parts.reduce((a,b)=>a+b,0),overall=round2(row.att+sum),computed=scoreGrade(overall,row.att),confirmed=normalizeGrade(row.student.grade);return [row.id,row.name,row.att,sum,overall,row.base,row.capped?'Y':'N',computed,confirmed,computed===confirmed?'일치':'불일치',computed!==confirmed&&el('templateGradeException').checked?'Y':'N',row.minusOne?'Y':'N',row.gradeAligned?row.alignmentChange:0]})];
  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(audit),'출석포함 학점 검증');
  function cell(r,c,v){const ref=address(r,c),old=ws[ref]||{};ws[ref]={...old,t:typeof v==='number'?'n':'s',v};delete ws[ref].f}
  // 기존 직무역량 표시는 작성한 개수만큼 갱신, 남아 있는 구(舊) 항목 정보는 정리
