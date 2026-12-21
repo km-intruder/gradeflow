@@ -149,5 +149,6 @@
   return a.download;
  }
  $('generalEditConfirm').addEventListener('change',refresh);
+ $('officialPriority').addEventListener('change',()=>{if(state&&state.records.length){try{prepare()}catch(e){$('templateMessage').textContent=e.message;$('templateDownload').disabled=true}}});
  window.gradeflowGeneral={isGeneral,load,prepare,download,reset,get active(){return !!state}};
 })();
