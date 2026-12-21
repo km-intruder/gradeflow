@@ -41,12 +41,12 @@
   refresh();
   if(compared.length!==result.length||compared.length!==finalGrades.size)throw Error('학번이 일치하지 않는 학생이 있습니다. LMS 최종성적 파일을 확인하세요.');
   const mismatches=compared.filter(x=>!x.same);
-  if(mismatches.length&&!$('officialPriority').checked)throw Error('LMS 최종 성적과 '+mismatches.length+'명의 학점이 다릅니다. 학점 비교 후 [확정 학점 우선 사용]을 선택해야 내보낼 수 있습니다.');
+  if(mismatches.length&&!$('officialPriority').checked){const manualAccepted=$('confirmManual')?.checked&&mismatches.every(x=>{const st=result.find(s=>norm(s.id)===norm(x.id));return st&&st.grade!==st.baseGrade});if(!manualAccepted)throw Error('LMS 최종 성적과 '+mismatches.length+'명의 학점이 다릅니다. [확정 학점 우선 사용] 또는 모든 불일치 학생의 수동 수정 확인이 필요합니다.');}
   const invalid=compared.filter(x=>x.attendance===0&&x.final!=='F');
   if(invalid.length)throw Error('출석 0점인데 확정 학점이 F가 아닌 학생 '+invalid.length+'명이 있습니다. 원본 자료를 확인하세요.');
   return true;
  }
- function resolvedGrade(st){return $('officialPriority').checked?finalGrades.get(norm(st.id))?.grade??st.grade:st.grade}
+ function resolvedGrade(st){if(st.grade!==st.baseGrade&&$('confirmManual')?.checked)return st.grade;return $('officialPriority').checked?finalGrades.get(norm(st.id))?.grade??st.grade:st.grade}
  async function receive(file){
   if(!file)return;
   if(!/\.xlsx$/i.test(file.name)){message('XLSX 파일만 선택해 주세요.',true);return}
