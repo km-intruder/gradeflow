@@ -58,6 +58,8 @@
     const idx=headerRowIndex(matrix);if(idx<0)throw Error('학번과 최종 성적 열이 있는 제목 행을 찾지 못했습니다.');
     const h=matrix[idx].map(norm),ci=h.indexOf('학번'),cn=h.indexOf('이름'),cg=h.indexOf('최종성적');
     if(cg<0||ci<0)throw Error('학번 / 최종 성적 열이 필요합니다.');
+    const gradingFlag=norm(matrix[0]?.[2]);
+    const officialMode=gradingFlag.includes('절대평가')?'0':gradingFlag.includes('상대평가')?null:null;
     const entries=new Map();
     for(const row of matrix.slice(idx+1)){
        const id=norm(row[ci]);if(!id)continue;
@@ -68,6 +70,8 @@
     }
     if(!entries.size)throw Error('최종 성적이 입력된 학생을 찾지 못했습니다.');
     finalGrades=entries;fileName=file.name;$('finalGradeFilename').textContent='선택한 파일: '+file.name;
+    if(officialMode!==null&&$('mode').value!==officialMode){$('mode').value=officialMode;defaults();message('LMS 최종 성적 파일에 절대평가로 표기되어 있어 평가 방식을 자동 변경했습니다. 성적 산출을 다시 실행하세요.');}
+    if(officialMode!==null)$('gradingModeDescription').textContent='LMS 최종 성적 파일에서 절대평가 확인: 학점 비율 제한 없이 원점수를 평가합니다.';
     refresh();
   }catch(e){finalGrades=new Map();clear();message('최종 성적 파일 분석 실패: '+e.message,true)}
  }
