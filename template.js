@@ -206,7 +206,11 @@ function refreshTotals(){
  const totalInfo='양식 학생 '+preview.length+'명 · 학번 일치 '+found+'명 · 입력 오류 '+errors+'건 · 출석/점수 검토 '+warnings+'건 · 출석 불일치 '+attendanceDiff.length+'명'+(attendanceConfirmed?' (확인 완료)':'')+' · 배점 상한 자동 조정 '+cappedCount+'명 · 소수점 직무역량 목표는 정수 반올림 적용';
  el('templateStats').textContent=totalInfo+(duplicate?' · 학번 중복 발견':'');
  el('templateStats').style.color=errors||warnings||attendanceBlocking?'#a23c16':'#1c6b42';
- el('templateGradeStats').textContent='출석+직무역량 총점으로 환산한 학점: 일치 '+gradeMatch+'명 · 불일치 '+gradeMismatch+'명'+(gradeMismatch?(exception?' · 상대평가 예외 확인됨':' · 개별 점수 또는 성적 기준 확인 필요'):' · 전원 일치');
+ const isAbsolute=Number(el('mode').value)===0;
+ el('templateGradePolicyHint').textContent=isAbsolute
+ ?(el('noA').checked?'절대평가 · B+~D 특수 보정 적용: 원점수와 보정 학점이 다를 수 있습니다.':'절대평가 · 100점 원점수 기준: 원칙적으로 보정 없이 학점 기준과 일치해야 합니다.')
+ :'상대평가 · 학점별 인원 비율 적용: 보정 총점·최종 학점이 점수 기준과 다를 수 있으므로 개별 검토가 필요합니다.';
+ el('templateGradeStats').textContent='출석+직무역량 총점으로 환산한 학점: 일치 '+gradeMatch+'명 · 불일치 '+gradeMismatch+'명'+(gradeMismatch?(exception?' · 점수/학점 차이 확인됨':' · 개별 점수 또는 성적 기준 확인 필요'):' · 전원 일치');
  el('templateGradeStats').style.color=gradeMismatch?'#b42318':'#226a42';
  el('templateDownload').disabled=errors>0||warnings>0||duplicate||attendanceBlocking;
  syncPointInputs();
@@ -220,6 +224,7 @@ function fillTemplate(){
  const ws=wb.Sheets[wb.SheetNames[0]],{h,fields}=mapped;
  const audit=[['학번','이름','출석 점수','직무역량 합계','최종 합산 점수','원래 보정 총점','배점 상한 자동 조정','점수 기준 환산 학점','최종 확정 학점','학점 일치','상대평가 예외 확인','-1점 조정','학점 구간 맞춤 조정점수','LMS 출석','학교 양식 출석','출석 차이 확인'],...preview.filter(row=>row.found).map(row=>{const sum=row.parts.reduce((a,b)=>a+b,0),overall=round2(row.att+sum),computed=scoreGrade(overall,row.att),confirmed=normalizeGrade(row.student.grade);return [row.id,row.name,row.att,sum,overall,row.base,row.capped?'Y':'N',computed,confirmed,computed===confirmed?'일치':'불일치',computed!==confirmed&&el('templateGradeException').checked?'Y':'N',row.minusOne?'Y':'N',row.gradeAligned?row.alignmentChange:0,row.student.attendance,row.att,row.student.attendance!==row.att?(el('templateAttendanceConfirm').checked?'확인 완료':'미확인'):'일치']})];
  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(audit),'출석포함 학점 검증');
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['평가 방식',Number(el('mode').value)===0?'절대평가':'상대평가'],['특수 보정',Number(el('mode').value)===0&&el('noA').checked?'B+~D0 보정 적용':'없음'],['학점 차이 검토',el('templateGradeException').checked?'확인':'미확인']]),'평가 방식 및 검증 설정');
  function cell(r,c,v){const ref=address(r,c),old=ws[ref]||{};ws[ref]={...old,t:typeof v==='number'?'n':'s',v};delete ws[ref].f}
  // 기존 직무역량 표시는 작성한 개수만큼 갱신, 남아 있는 구(舊) 항목 정보는 정리
  const existing=(templateRows[0]||[]).slice(h.start).filter(v=>norm(v).startsWith('직무역량평가')).length;
