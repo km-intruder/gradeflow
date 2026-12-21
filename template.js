@@ -10,7 +10,7 @@ const round2=v=>Math.round((v+Number.EPSILON)*100)/100;
 const scoreOf=(cell)=>{if(!cell)return '';if(cell.t==='n')return cell.v;if(cell.t==='s'||cell.t==='str')return cell.v??'';return cell.v??''};
 const address=(r,c)=>cc(c)+(r+1);
 function info(m,failed=false){el('templateMessage').textContent=m;el('templateMessage').style.color=failed?'#b42318':'#236a42'}
-function clearPreview(message=''){window.gradeflowGeneral?.reset();el('templateBasis').closest('label').style.display='';el('templateGradeException').closest('label').style.display='';el('templateDownloadStatus').textContent='';el('templateAttendanceReview').style.display='none';el('templateAttendanceConfirm').checked=false;preview=[];mapped=null;el('templatePreview').replaceChildren();el('templatePreviewHead').replaceChildren();el('templateStats').textContent='';el('templateGradeStats').textContent='';el('templateGradeException').checked=false;el('templateDownload').disabled=true;if(message)info(message)}
+function clearPreview(message=''){window.gradeflowGeneral?.reset();el('generalBulkAdjustment').style.display='none';el('generalBulkResult').textContent='';el('templateBasis').closest('label').style.display='';el('templateGradeException').closest('label').style.display='';el('templateDownloadStatus').textContent='';el('templateAttendanceReview').style.display='none';el('templateAttendanceConfirm').checked=false;preview=[];mapped=null;el('templatePreview').replaceChildren();el('templatePreviewHead').replaceChildren();el('templateStats').textContent='';el('templateGradeStats').textContent='';el('templateGradeException').checked=false;el('templateDownload').disabled=true;if(message)info(message)}
 function templateHeaders(){
  const headers=(templateRows[0]||[]).map(norm);
  const id=headers.indexOf('학번'), name=headers.findIndex(v=>v==='성명'||v==='이름');
@@ -30,10 +30,15 @@ function readRows(ws){
 function initializeTemplateType(){
  if(!template||!templateRows.length)return;
  const requested=el('templateTypeMode').value;
- const detected=window.gradeflowGeneral?.isGeneral(templateRows)?'general':'competency';
+ const generalDetected=!!window.gradeflowGeneral?.isGeneral(templateRows);
+ const competencyDetected=(templateRows[0]||[]).some(v=>norm(v).startsWith('직무역량평가'));
+ const detected=generalDetected?'general':competencyDetected?'competency':'unknown';
  const selected=requested==='auto'?detected:requested;
  clearPreview();
- el('templateTypeUploadStatus').textContent='선택: '+(requested==='auto'?'자동 판별':'직접 선택')+' · '+(selected==='general'?'일반 성적 입력':'역량기반 성적 입력');
+ const describe=selected==='general'?'일반 성적 입력':selected==='competency'?'역량기반 성적 입력':'판별 불가';
+ el('templateDetectionDetail').textContent='파일: '+templateName+'\n일반 성적 기준(2행 학번·이름·중간(40)·기말(40)): '+(generalDetected?'충족':'미충족')+'\n역량기반 기준(1행 직무역량평가 열): '+(competencyDetected?'충족':'미충족')+'\n판별: '+(detected==='general'?'일반 성적':detected==='competency'?'역량기반':'판별 불가')+' / 실제 처리: '+describe+' ('+(requested==='auto'?'자동':'수동 선택')+')';
+ if(selected==='unknown')throw Error('일반 성적(중간·기말) 또는 역량기반(직무역량평가) 양식의 기준 열을 찾지 못했습니다.');
+ el('templateTypeUploadStatus').textContent='양식 분석 완료: '+(requested==='auto'?'자동 판별':'직접 선택')+' · '+describe;
  if(selected==='general'){
   if(detected!=='general')throw Error('일반 성적 양식의 학번·이름·중간(40)·기말(40) 열을 확인할 수 없습니다. 3번 양식 또는 유형을 확인하세요.');
   window.gradeflowGeneral.load(template,templateSource,templateRows,templateName);
@@ -69,6 +74,7 @@ function loadTemplate(file,filename){
   window.gradeflowGeneral?.reset();
   el('templateDownload').disabled=true;
   el('templateTypeUploadStatus').textContent='양식 유형 확인 필요: '+e.message;
+  el('templateDetectionDetail').textContent='오류: '+e.message;
   info('양식 분석 실패: '+e.message,true);
  }
 }
@@ -304,7 +310,7 @@ el('skillFields').addEventListener('input',()=>clearPreview('직무역량 항목
 el('applySkillCount').addEventListener('click',()=>clearPreview('배점 구성을 변경했습니다. 입력안을 다시 생성하세요.'));
 el('skillReset').addEventListener('click',()=>clearPreview('배점 구성을 초기화했습니다. 입력안을 다시 생성하세요.'));
 el('templateBasis').addEventListener('change',()=>{if(!window.gradeflowGeneral?.active)clearPreview('기준 점수를 변경했습니다. 입력안을 다시 생성하세요.')});
-el('templateTypeMode').addEventListener('change',()=>{if(template&&templateRows.length){try{initializeTemplateType()}catch(e){window.gradeflowGeneral?.reset();el('templateDownload').disabled=true;info('선택한 양식 유형이 일치하지 않습니다: '+e.message,true)}}else el('templateTypeUploadStatus').textContent='선택한 유형으로 3번 XLSX 파일을 업로드하세요.'});
+el('templateTypeMode').addEventListener('change',()=>{if(template&&templateRows.length){try{initializeTemplateType()}catch(e){window.gradeflowGeneral?.reset();el('templateDownload').disabled=true;el('templateTypeUploadStatus').textContent='선택 오류: '+e.message;info('선택한 양식 유형이 일치하지 않습니다: '+e.message,true)}}else el('templateTypeUploadStatus').textContent='선택한 유형으로 3번 XLSX 파일을 업로드하세요.'});
 el('templateGradeException').addEventListener('change',refreshTotals);
 el('templateAttendanceConfirm').addEventListener('change',refreshTotals);
 })();
