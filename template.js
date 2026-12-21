@@ -2,7 +2,7 @@
 /* GradeFlow: 실성적 업로드 양식 작성. 원본 학생 행 순서를 유지하고 학번으로 대응한다. */
 (function(){
 const el=id=>document.getElementById(id);
-let template=null, templateRows=[], preview=[], templateName='', mapped=null;
+let template=null, templateSource=null, templateRows=[], preview=[], templateName='', mapped=null;
 const cc=i=>{let n=i+1,v='';while(n){n--;v=String.fromCharCode(65+n%26)+v;n=Math.floor(n/26)}return v};
 const norm=v=>String(v??'').replace(/[\s\u00a0]/g,'').trim();
 const num=v=>typeof v==='number'?v:Number(v);
@@ -10,7 +10,7 @@ const round2=v=>Math.round((v+Number.EPSILON)*100)/100;
 const scoreOf=(cell)=>{if(!cell)return '';if(cell.t==='n')return cell.v;if(cell.t==='s'||cell.t==='str')return cell.v??'';return cell.v??''};
 const address=(r,c)=>cc(c)+(r+1);
 function info(m,failed=false){el('templateMessage').textContent=m;el('templateMessage').style.color=failed?'#b42318':'#236a42'}
-function clearPreview(message=''){preview=[];mapped=null;el('templatePreview').replaceChildren();el('templatePreviewHead').replaceChildren();el('templateStats').textContent='';el('templateGradeStats').textContent='';el('templateGradeException').checked=false;el('templateDownload').disabled=true;if(message)info(message)}
+function clearPreview(message=''){el('templateDownloadStatus').textContent='';preview=[];mapped=null;el('templatePreview').replaceChildren();el('templatePreviewHead').replaceChildren();el('templateStats').textContent='';el('templateGradeStats').textContent='';el('templateGradeException').checked=false;el('templateDownload').disabled=true;if(message)info(message)}
 function templateHeaders(){
  const headers=(templateRows[0]||[]).map(norm);
  const id=headers.indexOf('학번'), name=headers.findIndex(v=>v==='성명'||v==='이름');
@@ -31,7 +31,8 @@ function loadTemplate(file,filename){
  if(!file)return;
  if(!/\.xlsx$/i.test(filename)){info('XLSX 파일만 사용할 수 있습니다.',true);return}
  try{
-  template=XLSX.read(file instanceof ArrayBuffer?file:file,{type:'array',cellStyles:true});
+  templateSource=file instanceof ArrayBuffer?file.slice(0):file;
+  template=XLSX.read(templateSource,{type:'array',cellStyles:true});
   templateName=filename||'성적입력양식.xlsx';
   const ws=template.Sheets[template.SheetNames[0]];
   templateRows=readRows(ws);
@@ -50,7 +51,7 @@ function loadTemplate(file,filename){
   validSkillsFromTemplate();
   clearPreview();
   info('입력 양식 불러오기 완료: '+(templateRows.length-4)+'개 학생 행 · 직무역량 '+count+'개 항목. 성적 산출 후 [입력안 생성·확인]을 클릭하세요.');
- }catch(e){template=null;templateRows=[];clearPreview();info('양식 분석 실패: '+e.message,true)}
+ }catch(e){template=null;templateSource=null;templateRows=[];clearPreview();info('양식 분석 실패: '+e.message,true)}
 }
 function validSkillsFromTemplate(){if(typeof validateCompetencies==='function')validateCompetencies()}
 function preparedRows(){
@@ -209,7 +210,8 @@ function fillTemplate(){
  if(!template||!preview.length||!mapped)throw Error('입력안을 먼저 생성하세요.');
  refreshTotals();
  if(el('templateDownload').disabled)throw Error('출석+직무역량 최종 합계, 환산 학점 및 학생별 오류를 확인하세요.');
- const wb=XLSX.read(XLSX.write(template,{type:'array',bookType:'xlsx',cellStyles:true}),{type:'array',cellStyles:true});
+ // 원본 ArrayBuffer에서 직접 다시 읽어 불필요한 읽기/쓰기 왕복과 서식 손상을 방지합니다.
+ const wb=XLSX.read(templateSource,{type:'array',cellStyles:true});
  const ws=wb.Sheets[wb.SheetNames[0]],{h,fields}=mapped;
  const audit=[['학번','이름','출석 점수','직무역량 합계','최종 합산 점수','원래 보정 총점','배점 상한 자동 조정','점수 기준 환산 학점','최종 확정 학점','학점 일치','상대평가 예외 확인','-1점 조정','학점 구간 맞춤 조정점수'],...preview.filter(row=>row.found).map(row=>{const sum=row.parts.reduce((a,b)=>a+b,0),overall=round2(row.att+sum),computed=scoreGrade(overall,row.att),confirmed=normalizeGrade(row.student.grade);return [row.id,row.name,row.att,sum,overall,row.base,row.capped?'Y':'N',computed,confirmed,computed===confirmed?'일치':'불일치',computed!==confirmed&&el('templateGradeException').checked?'Y':'N',row.minusOne?'Y':'N',row.gradeAligned?row.alignmentChange:0]})];
  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(audit),'출석포함 학점 검증');
@@ -225,7 +227,21 @@ function fillTemplate(){
  for(const row of preview){if(!row.found)continue;cell(row.ri,h.grade,row.student.grade.replace(/0$/,''));row.parts.forEach((v,j)=>cell(row.ri,h.start+j,v));}
  // 원본 스타일과 출석값은 유지. 템플릿에 원래 없던 열이 생겨도 ref 확장.
  const ref=XLSX.utils.decode_range(ws['!ref']||'A1:A1');ref.e.c=Math.max(ref.e.c,h.start+slots-1);ref.e.r=Math.max(ref.e.r,templateRows.length-1);ws['!ref']=XLSX.utils.encode_range(ref);
- XLSX.writeFile(wb,templateName.replace(/\.xlsx$/i,'')+'_GradeFlow_입력완료.xlsx',{cellStyles:true});
+ const outputName=templateName.replace(/\.xlsx$/i,'')+'_GradeFlow_입력완료.xlsx';
+ // 브라우저에서 직접 파일 링크를 만들어 다운로드합니다.
+ // 라이브러리의 writeFile 저장 방식이 차단되면 별도 Blob 방식으로 시도합니다.
+ const binary=XLSX.write(wb,{type:'array',bookType:'xlsx',cellStyles:true});
+ if(!(binary instanceof ArrayBuffer)&&!ArrayBuffer.isView(binary))throw Error('XLSX 파일 생성에 실패했습니다.');
+ const blob=new Blob([binary],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+ const url=URL.createObjectURL(blob);
+ const anchor=document.createElement('a');
+ try{
+  anchor.href=url;anchor.download=outputName;anchor.style.display='none';document.body.appendChild(anchor);anchor.click();
+ }finally{
+  anchor.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }
+ return outputName;
 }
 async function receiveTemplate(file){
  if(!file)return;
@@ -238,7 +254,21 @@ el('templateAnalyze').addEventListener('click',()=>{
  try{preview=preparedRows();renderTable();if(mapped.notFound.length)info('학번 불일치: '+mapped.notFound.join(', '),true);else if(mapped.mismatch.length)info('점수/출석 검토: '+mapped.mismatch.slice(0,6).join(' · '),true);else info('입력안 작성 완료. 항목별 점수를 수정한 뒤 상태가 모두 정상인지 확인하고 다운로드하세요.')}
  catch(e){clearPreview();info(e.message,true)}
 });
-el('templateDownload').addEventListener('click',()=>{try{fillTemplate();info('성적 입력 양식 XLSX 생성 완료. 파일을 열어 점수·등급을 최종 검토하세요.')}catch(e){info('다운로드 실패: '+e.message,true)}});
+el('templateDownload').addEventListener('click',()=>{
+ const status=el('templateDownloadStatus');
+ status.textContent='엑셀 파일 생성 중입니다.';status.style.color='#365b85';
+ try{
+  const outName=fillTemplate();
+  status.textContent='다운로드 요청 완료: '+outName+' · 브라우저 다운로드 목록을 확인하세요.';
+  status.style.color='#21663f';
+  info('다운로드 파일 생성 완료. 실제 학점·평가 점수·출석을 확인하세요.');
+ }catch(e){
+  status.textContent='다운로드 실패: '+(e?.message||String(e));
+  status.style.color='#b42318';
+  info('다운로드 실패: '+(e?.message||String(e)),true);
+  console.error('GradeFlow school-template export:',e);
+ }
+});
 el('calc').addEventListener('click',()=>{clearPreview('성적 산출 결과가 변경되었으므로 양식 입력안을 다시 생성해 주세요.')});
 el('file').addEventListener('change',()=>{clearPreview('LMS 성적 파일이 바뀌었습니다. 성적 산출 후 양식 입력안을 다시 생성하세요.')});
 el('skillFields').addEventListener('input',()=>clearPreview('직무역량 항목이 변경되었습니다. 입력안을 다시 생성하세요.'));
