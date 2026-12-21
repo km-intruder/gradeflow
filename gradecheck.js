@@ -35,6 +35,7 @@
   if(officialMissing.length||calculatedMissing.length)message('학번이 누락된 학생이 있습니다. 최종 양식 생성 전에 파일을 확인하세요.',true);
   else if(mismatch.length)message('학점 불일치 '+mismatch.length+'명: 입력 양식 다운로드 전에 최종 성적을 우선 적용할지 명시적으로 선택하세요.',true);
   else message('모든 학생의 학점이 LMS 최종 성적과 일치합니다.');
+  window.gradeflowReview?.update();
  }
  function assertVerified(){
   if(!finalGrades.size)throw Error('1단계에서 LMS 최종성적 파일을 추가해 학점을 확인해 주세요.');
