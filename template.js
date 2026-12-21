@@ -10,7 +10,7 @@ const round2=v=>Math.round((v+Number.EPSILON)*100)/100;
 const scoreOf=(cell)=>{if(!cell)return '';if(cell.t==='n')return cell.v;if(cell.t==='s'||cell.t==='str')return cell.v??'';return cell.v??''};
 const address=(r,c)=>cc(c)+(r+1);
 function info(m,failed=false){el('templateMessage').textContent=m;el('templateMessage').style.color=failed?'#b42318':'#236a42'}
-function clearPreview(message=''){el('templateDownloadStatus').textContent='';el('templateAttendanceReview').style.display='none';el('templateAttendanceConfirm').checked=false;preview=[];mapped=null;el('templatePreview').replaceChildren();el('templatePreviewHead').replaceChildren();el('templateStats').textContent='';el('templateGradeStats').textContent='';el('templateGradeException').checked=false;el('templateDownload').disabled=true;if(message)info(message)}
+function clearPreview(message=''){window.gradeflowGeneral?.reset();el('templateBasis').closest('label').style.display='';el('templateGradeException').closest('label').style.display='';el('templateDownloadStatus').textContent='';el('templateAttendanceReview').style.display='none';el('templateAttendanceConfirm').checked=false;preview=[];mapped=null;el('templatePreview').replaceChildren();el('templatePreviewHead').replaceChildren();el('templateStats').textContent='';el('templateGradeStats').textContent='';el('templateGradeException').checked=false;el('templateDownload').disabled=true;if(message)info(message)}
 function templateHeaders(){
  const headers=(templateRows[0]||[]).map(norm);
  const id=headers.indexOf('학번'), name=headers.findIndex(v=>v==='성명'||v==='이름');
@@ -36,6 +36,8 @@ function loadTemplate(file,filename){
   templateName=filename||'성적입력양식.xlsx';
   const ws=template.Sheets[template.SheetNames[0]];
   templateRows=readRows(ws);
+  if(window.gradeflowGeneral?.isGeneral(templateRows)){clearPreview();window.gradeflowGeneral.load(template,templateSource,templateRows,templateName);return}
+  el('templateTypeStatus').textContent='자동 구분: 역량기반 성적 입력 양식 · 직무역량 평가와 출석 점수';
   const h=templateHeaders();
   const existing=(templateRows[0]||[]).slice(h.start).filter(v=>norm(v).startsWith('직무역량평가'));
   const count=existing.length||2;
@@ -261,14 +263,14 @@ async function receiveTemplate(file){
 }
 window.gradeflowLoadTemplate=receiveTemplate;
 el('templateAnalyze').addEventListener('click',()=>{
- try{preview=preparedRows();renderTable();if(mapped.notFound.length)info('학번 불일치: '+mapped.notFound.join(', '),true);else if(mapped.mismatch.length)info('점수 검토: '+mapped.mismatch.slice(0,6).join(' · '),true);else if(mapped.attendanceDiff.length)info('출석 점수 차이 '+mapped.attendanceDiff.length+'명: '+mapped.attendanceDiff.map(x=>x.name+' '+x.lms+'→'+x.school+'점').join(' · ')+' (학교 양식 값 사용 여부를 확인해 주세요.)',true);else info('입력안 작성 완료. 항목별 점수를 수정한 뒤 상태가 모두 정상인지 확인하고 다운로드하세요.')}
+ try{if(window.gradeflowGeneral?.active){window.gradeflowGeneral.prepare();return}preview=preparedRows();renderTable();if(mapped.notFound.length)info('학번 불일치: '+mapped.notFound.join(', '),true);else if(mapped.mismatch.length)info('점수 검토: '+mapped.mismatch.slice(0,6).join(' · '),true);else if(mapped.attendanceDiff.length)info('출석 점수 차이 '+mapped.attendanceDiff.length+'명: '+mapped.attendanceDiff.map(x=>x.name+' '+x.lms+'→'+x.school+'점').join(' · ')+' (학교 양식 값 사용 여부를 확인해 주세요.)',true);else info('입력안 작성 완료. 항목별 점수를 수정한 뒤 상태가 모두 정상인지 확인하고 다운로드하세요.')}
  catch(e){clearPreview();info(e.message,true)}
 });
 el('templateDownload').addEventListener('click',()=>{
  const status=el('templateDownloadStatus');
  status.textContent='엑셀 파일 생성 중입니다.';status.style.color='#365b85';
  try{
-  const outName=fillTemplate();
+  const outName=window.gradeflowGeneral?.active?window.gradeflowGeneral.download():fillTemplate();
   status.textContent='다운로드 요청 완료: '+outName+' · 브라우저 다운로드 목록을 확인하세요.';
   status.style.color='#21663f';
   info('다운로드 파일 생성 완료. 실제 학점·평가 점수·출석을 확인하세요.');
