@@ -30,10 +30,27 @@
   $('templateMessage').textContent='일반 성적 양식 인식 완료: '+rows.slice(2).filter(r=>norm(r[idx.id])).length+'명. [입력안 생성 · 확인]을 누르세요.';
  }
  function sourceColumns(){
-  const h=(data[0]||[]).map(norm);
-  const id=h.indexOf('학번'),mid=h.findIndex(x=>x.includes('중간고사')&&x.includes('실점수')),fin=h.findIndex(x=>x.includes('기말고사')&&x.includes('실점수'));
-  if([id,mid,fin].some(x=>x<0))throw Error('LMS 원점수 파일에 학번·중간고사(실점수)·기말고사(실점수) 열이 필요합니다.');
-  return {id,mid,fin};
+  const h=(data[0]||[]).map(norm),id=h.indexOf('학번');
+  // Course-specific labels are supported. Exclude attendance and overall course totals.
+  const candidates=h.map((text,index)=>({text,index})).filter(x=>x.text.includes('실점수')&&!/출석|강좌합계|총점/.test(x.text));
+  const midCandidate=candidates.find(x=>/중간고사|중간평가|중간시험/.test(x.text))
+   ||candidates.find(x=>/상담/.test(x.text));
+  const finCandidate=candidates.find(x=>/기말고사|기말평가|기말시험/.test(x.text))
+   ||candidates.find(x=>/퀴즈/.test(x.text));
+  if(id<0||!midCandidate||!finCandidate||midCandidate.index===finCandidate.index)
+   throw Error('LMS 평가 항목을 매칭하지 못했습니다. 중간고사/상담, 기말고사/퀴즈에 해당하는 실점수 열을 확인하세요.');
+  function sourceMaximum(col,fallback){
+   const title=col.text;
+   const maxMatch=title.match(/(\d+(?:\.\d+)?)점만점/);
+   if(maxMatch)return Number(maxMatch[1]);
+   // 상담의 일정표기 (12.10)는 평가 배점이 아닙니다.
+   if(/상담/.test(title))return 20;
+   if(/퀴즈/.test(title))return 60;
+   return fallback;
+  }
+  return {id,mid:midCandidate.index,fin:finCandidate.index,
+   midLabel:String(data[0][midCandidate.index]),finLabel:String(data[0][finCandidate.index]),
+   midMax:sourceMaximum(midCandidate,40),finMax:sourceMaximum(finCandidate,40)};
  }
  const gradeBounds={'A+':[95,100],'A':[90,94.99],'B+':[85,89.99],'B':[80,84.99],'C+':[75,79.99],'C':[70,74.99],'D+':[65,69.99],'D':[60,64.99],'F':[0,59.99]};
  function normalizeGrade(value){return String(value??'').trim().toUpperCase().replace(/0$/,'')}
@@ -86,10 +103,13 @@
    if(!raw||!st){issues.push(name+'('+id+'): LMS 원점수 학번 불일치');continue}
    // LMS uses '-' for an unattempted exam. Treat it as 0 points, not a missing student.
    const examPoint=v=>(v==='-'||v==='–'||v==='—'||v===''||v===null||v===undefined)?0:num(v);
-   const mid=examPoint(raw[cols.mid]),fin=examPoint(raw[cols.fin]);
+   const midRaw=examPoint(raw[cols.mid]),finRaw=examPoint(raw[cols.fin]);
+   if(!Number.isFinite(midRaw)||!Number.isFinite(finRaw)||midRaw<0||finRaw<0||midRaw>cols.midMax||finRaw>cols.finMax){issues.push(name+'('+id+'): LMS 원본 평가 배점 초과 또는 숫자 오류');continue}
+   // Convert to the school's middle/final 40-point format; round once to integer.
+   const mid=Math.round(midRaw*40/cols.midMax),fin=Math.round(finRaw*40/cols.finMax);
    if(!Number.isFinite(mid)||!Number.isFinite(fin)||mid<0||fin<0||mid>40||fin>40){issues.push(name+'('+id+'): 중간·기말 점수 유효 범위(각 0~40) 오류');continue}
    const officialGrade=window.gradeflowGradeCheck.resolvedGrade(st);
-   const record={ri,id,name,mid,fin,sourceMid:mid,sourceFin:fin,attendance:st.attendance,raw:st.raw,official:officialGrade,student:st,autoProposed:false,proposal:null};
+   const record={ri,id,name,mid,fin,sourceMid:mid,sourceFin:fin,midRaw,finRaw,attendance:st.attendance,raw:st.raw,official:officialGrade,student:st,autoProposed:false,proposal:null};
    if($('officialPriority').checked){
     const p=propose(record);record.proposal=p;
     if(p.error)issues.push(name+'('+id+'): '+p.error);
@@ -97,13 +117,14 @@
    records.push(record);
   }
   if(!records.length)throw Error('일반 성적 양식과 LMS 원점수에서 일치하는 학생이 없습니다.');
-  state.records=records;state.issues=issues;
+  state.records=records;state.issues=issues;state.columns=cols;
+  $('generalAdjustmentStatus').textContent='평가항목 매핑: '+cols.midLabel+' ('+cols.midMax+'점 → 중간 40점) / '+cols.finLabel+' ('+cols.finMax+'점 → 기말 40점). 정수 반올림, 최종 학점은 ② LMS 확정 성적 I열 기준.';
   const header=$('templatePreviewHead');header.replaceChildren();const th=header.insertRow();
-  for(const label of ['학번','이름','LMS 출석','중간 원본','기말 원본','중간 입력(40)','기말 입력(40)','출석 포함 합계','원본 합계','점수 차이','LMS 최종 학점','점수 기준 학점','검토']){const el=document.createElement('th');el.textContent=label;th.append(el)}
+  for(const label of ['학번','이름','LMS 출석','원본 상담/중간','원본 퀴즈/기말','중간 환산(40)','기말 환산(40)','중간 입력(40)','기말 입력(40)','출석 포함 합계','환산 원본 합계','점수 차이','LMS 최종 학점','점수 기준 학점','검토']){const el=document.createElement('th');el.textContent=label;th.append(el)}
   const body=$('templatePreview');body.replaceChildren();
   records.forEach((item,i)=>{
    const row=body.insertRow();const put=v=>row.insertCell().textContent=v;
-   put(item.id);put(item.name);put(item.attendance);put(item.sourceMid);put(item.sourceFin);
+   put(item.id);put(item.name);put(item.attendance);put(item.midRaw);put(item.finRaw);put(item.sourceMid);put(item.sourceFin);
    for(const key of ['mid','fin']){
     const inp=document.createElement('input');inp.type='number';inp.min='0';inp.max='40';inp.step='1';inp.style.width='76px';inp.value=item[key];inp.setAttribute('aria-label',item.name+' '+(key==='mid'?'중간':'기말'));inp.addEventListener('input',()=>{item[key]=inp.value===''?NaN:Number(inp.value);item.autoProposed=false;refresh()});row.insertCell().append(inp);
    }
@@ -112,7 +133,7 @@
   $('generalEditConfirm').checked=false;
   $('generalBulkResult').textContent='2번 LMS I열 최종 학점을 기준으로 점수를 비교합니다. 원본 점수는 유지되며, 아래 버튼을 눌러야 중간·기말 점수 조정안이 반영됩니다.';
   refresh();
-  $('templateMessage').textContent=issues.length?'일반 성적 입력안 생성 완료. 오류: '+issues.slice(0,5).join(' · '):'일반 성적 입력안 생성 완료. 중간·기말 실제 점수와 LMS 최종 학점을 확인하세요.';
+  $('templateMessage').textContent=issues.length?'일반 성적 입력안 생성 완료. 오류: '+issues.slice(0,5).join(' · '):'일반 성적 입력안 생성 완료. '+cols.midLabel+' → 중간(40), '+cols.finLabel+' → 기말(40). LMS 최종 학점은 2번 I열 기준입니다.';
  }
  function refresh(){
   if(!state||!state.records.length)return;
@@ -156,7 +177,7 @@
     const key=ref(st.ri,ci),old=ws[key]||{};ws[key]={...old,t:'n',v};delete ws[key].f;
    }
   }
-  const audit=[['학번','이름','출석(LMS)','중간 입력(40)','기말 입력(40)','최종 합계','LMS 원점수','최종 확정 학점','환산 학점','중간 원본','기말 원본','원본 합계','조정 차이','점수 변경','변경 확인'],...state.records.map(st=>{const sum=r2(st.attendance+st.mid+st.fin),original=r2(st.attendance+st.sourceMid+st.sourceFin),changed=st.mid!==st.sourceMid||st.fin!==st.sourceFin;return [st.id,st.name,st.attendance,st.mid,st.fin,sum,st.raw,st.official,grade(sum,st.attendance),st.sourceMid,st.sourceFin,original,r2(sum-original),changed?'Y':'N',changed&&$('generalEditConfirm').checked?'확인':'변경 없음']})];
+  const audit=[['학번','이름','출석(LMS)','중간 입력(40)','기말 입력(40)','최종 합계','LMS 원점수','최종 확정 학점','환산 학점','중간 환산 원본','기말 환산 원본','상담/중간 LMS 원본','퀴즈/기말 LMS 원본','원본 합계','조정 차이','점수 변경','변경 확인'],...state.records.map(st=>{const sum=r2(st.attendance+st.mid+st.fin),original=r2(st.attendance+st.sourceMid+st.sourceFin),changed=st.mid!==st.sourceMid||st.fin!==st.sourceFin;return [st.id,st.name,st.attendance,st.mid,st.fin,sum,st.raw,st.official,grade(sum,st.attendance),st.sourceMid,st.sourceFin,st.midRaw,st.finRaw,original,r2(sum-original),changed?'Y':'N',changed&&$('generalEditConfirm').checked?'확인':'변경 없음']})];
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(audit),'성적 입력 검증');
   const bytes=XLSX.write(wb,{type:'array',bookType:'xlsx',cellStyles:true});
   const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
