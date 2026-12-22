@@ -47,7 +47,7 @@
   if(invalid.length)throw Error('출석 0점인데 확정 학점이 F가 아닌 학생 '+invalid.length+'명이 있습니다. 원본 자료를 확인하세요.');
   return true;
  }
- function resolvedGrade(st){if(st.grade!==st.baseGrade&&$('confirmManual')?.checked)return st.grade;return $('officialPriority').checked?finalGrades.get(norm(st.id))?.grade??st.grade:st.grade}
+ function resolvedGrade(st){if($('officialPriority').checked){const official=finalGrades.get(norm(st.id));if(official)return official.grade;}if(st.grade!==st.baseGrade&&$('confirmManual')?.checked)return st.grade;return st.grade}
  async function receive(file){
   if(!file)return;
   if(!/\.xlsx$/i.test(file.name)){message('XLSX 파일만 선택해 주세요.',true);return}
