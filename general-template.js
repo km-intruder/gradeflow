@@ -84,9 +84,12 @@
    const sourceRow=state.rows[ri]||[],id=norm(sourceRow[state.idx.id]);if(!id)continue;
    const name=String(sourceRow[state.idx.name]??''),raw=rawLookup.get(id),st=stuLookup.get(id);
    if(!raw||!st){issues.push(name+'('+id+'): LMS 원점수 학번 불일치');continue}
-   const mid=num(raw[cols.mid]),fin=num(raw[cols.fin]);
+   // LMS uses '-' for an unattempted exam. Treat it as 0 points, not a missing student.
+   const examPoint=v=>(v==='-'||v==='–'||v==='—'||v===''||v===null||v===undefined)?0:num(v);
+   const mid=examPoint(raw[cols.mid]),fin=examPoint(raw[cols.fin]);
    if(!Number.isFinite(mid)||!Number.isFinite(fin)||mid<0||fin<0||mid>40||fin>40){issues.push(name+'('+id+'): 중간·기말 점수 유효 범위(각 0~40) 오류');continue}
-   const record={ri,id,name,mid,fin,sourceMid:mid,sourceFin:fin,attendance:st.attendance,raw:st.raw,official:window.gradeflowGradeCheck.resolvedGrade(st),student:st,autoProposed:false,proposal:null};
+   const officialGrade=window.gradeflowGradeCheck.resolvedGrade(st);
+   const record={ri,id,name,mid,fin,sourceMid:mid,sourceFin:fin,attendance:st.attendance,raw:st.raw,official:officialGrade,student:st,autoProposed:false,proposal:null};
    if($('officialPriority').checked){
     const p=propose(record);record.proposal=p;
     if(p.error)issues.push(name+'('+id+'): '+p.error);
@@ -107,7 +110,7 @@
    for(const key of ['sum','raw','delta','official','calculated','status'])row.insertCell().className='general-'+key;
   });
   $('generalEditConfirm').checked=false;
-  $('generalBulkResult').textContent='원본 점수 유지 중입니다. 차이가 있는 학생은 아래 버튼으로 정수 배분안을 적용하세요.';
+  $('generalBulkResult').textContent='2번 LMS I열 최종 학점을 기준으로 점수를 비교합니다. 원본 점수는 유지되며, 아래 버튼을 눌러야 중간·기말 점수 조정안이 반영됩니다.';
   refresh();
   $('templateMessage').textContent=issues.length?'일반 성적 입력안 생성 완료. 오류: '+issues.slice(0,5).join(' · '):'일반 성적 입력안 생성 완료. 중간·기말 실제 점수와 LMS 최종 학점을 확인하세요.';
  }
@@ -138,7 +141,7 @@
   const pending=state.records.filter(st=>grade(r2(st.attendance+st.mid+st.fin),st.attendance)!==normalizeGrade(st.official)).length;
   $('generalBulkSummary').textContent='확정 학점과 불일치 '+pending+'명 · 점수 변경 '+edited+'명 · 오류 '+(errors+state.issues.length)+'건';
   $('generalDistributeDifference').disabled=!$('officialPriority').checked||!state.records.length;
-  $('generalAdjustmentStatus').textContent=$('officialPriority').checked?'LMS 최종 확정 학점 우선 적용 중 · 점수 차이 자동 배분은 하단 버튼으로 실행':'LMS 최종 확정 학점 우선 사용을 선택하면 정수 점수 배분 버튼이 활성화됩니다.';
+  $('generalAdjustmentStatus').textContent=$('officialPriority').checked?'확정 기준: ② LMS 최종 성적 파일 I열 (H열 문자 성적 아님) · 중간/기말 점수 조정은 하단 버튼으로 실행':'학점 우선 사용이 꺼져 있습니다. ② LMS 최종 성적의 I열을 기준으로 하려면 [확정 학점 우선 사용]을 체크해 주세요.';
   $('templateStats').textContent=(state.issues.length?state.issues.join(' · ')+' · ':'')+'중간·기말 40점 기준. 출석은 LMS 원점수에서 참고하며 학교 파일에는 기록하지 않습니다.';
   $('generalGradeSummary').textContent=(edited?('LMS 확정 학점 맞춤 점수 제안·변경 '+edited+'명: '+state.records.filter(x=>x.mid!==x.sourceMid||x.fin!==x.sourceFin).map(x=>x.name+'('+x.id+') '+r2(x.attendance+x.sourceMid+x.sourceFin)+'→'+r2(x.attendance+x.mid+x.fin)+'점').join(' / ')+' · 확인 체크 후 다운로드하세요. '):'')+(gradeDifferences?'학점 불일치 '+gradeDifferences+'명: '+explanations.join(' / '):'현재 중간·기말 합계와 LMS 확정 학점이 일치합니다.');
   $('templateDownload').disabled=errors>0||state.issues.length>0||(edited>0&&!$('generalEditConfirm').checked)||($('officialPriority').checked&&gradeDifferences>0);
