@@ -118,7 +118,7 @@ function renderTable(){
  const headerRow=headers.insertRow();
  ['학번','성명','출석','원점수','확정 학점','원래 보정 총점','배점 상한 처리','직무역량 목표(정수)',...mapped.fields.map(f=>f.name+' / '+f.max),'직무역량 합계','목표 대비','-1점 조정','출석+직무역량 총점','총점 환산 학점','학점 일치','확정 학점 맞춤','상태'].forEach(label=>{const th=document.createElement('th');th.textContent=label;headerRow.append(th)});
  preview.forEach((item,idx)=>{
-  const tr=body.insertRow();tr.dataset.idx=idx;
+  const tr=body.insertRow();tr.dataset.idx=idx;tr.dataset.originalIndex=idx;item.previewTr=tr;
   const put=v=>{tr.insertCell().textContent=v};
   put(item.id);put(item.name);put(item.att);put(item.found?item.student.raw:'—');put(item.found?item.student.grade:'—');put(item.found?item.base:'—');put(item.found?(item.capped?'최대 '+(item.att+80)+'점 적용':'—'):'—');put(item.found?item.target:'—');
   mapped.fields.forEach((field,i)=>{const td=tr.insertCell();if(!item.found){td.textContent='—';return}const input=document.createElement('input');input.type='number';input.min=0;input.max=field.max;input.step='1';input.style.width='68px';input.value=item.parts[i];input.setAttribute('aria-label',item.name+' '+field.name);input.addEventListener('input',()=>{if(item.minusOne){item.minusOne=false;item.minusOneIndex=-1}item.gradeAligned=false;item.alignmentChange=0;item.parts[i]=input.value===''?NaN:Number(input.value);refreshTotals()});td.append(input)});
@@ -130,7 +130,7 @@ function renderTable(){
   if(item.found){const align=document.createElement('button');align.type='button';align.textContent='점수 맞춤';align.title='확정 학점 구간에 들어가도록 직무역량 합계를 수동 승인 후 조정';align.onclick=()=>{try{alignStudentGrade(item);syncPointInputs();refreshTotals();info(item.name+' ('+item.id+')의 직무역량 점수를 확정 학점 '+normalizeGrade(item.student.grade)+' 구간에 맞게 조정했습니다. 실제 평가 근거와 일치하는지 확인하세요.')}catch(e){info(e.message,true)}};alignCell.append(align)}
   tr.insertCell().className='partState';
  });
- refreshTotals();
+ refreshTotals();window.gradeflowSortPreview?.();
 }
 function normalizeGrade(value){return String(value??'').trim().replace(/0$/,'').toUpperCase()}
 function scoreGrade(value,attendance){
@@ -174,7 +174,7 @@ function alignStudentGrade(item){
  item.alignmentChange=item.parts.reduce((a,b)=>a+b,0)-item.target;
 }
 function syncPointInputs(){
- preview.forEach((item,i)=>{const tr=el('templatePreview').rows[i];if(!tr)return;
+ preview.forEach((item,i)=>{const tr=item.previewTr;if(!tr)return;
  const inputs=[...tr.querySelectorAll('input[type=number]')];
  inputs.forEach((inp,j)=>{if(item.found&&document.activeElement!==inp)inp.value=Number.isFinite(item.parts[j])?item.parts[j]:''});
  const adjustButton=tr.querySelector('.gradeAlignCell button');if(adjustButton){const suggestion=suggestedGradeAdjustment(item);adjustButton.disabled=!suggestion;adjustButton.title=suggestion?'총점 '+suggestion.oldTotal+' → '+suggestion.newTotal+'점 ('+(suggestion.delta>=0?'+':'')+suggestion.delta+'점), 출석 유지':'학점이 이미 일치하거나 조정할 수 없습니다.'}
@@ -187,7 +187,7 @@ function refreshTotals(){
  let errors=0,found=0,gradeMismatch=0,gradeMatch=0;
  const exception=el('templateGradeException').checked;
  preview.forEach((item,i)=>{
-  const tr=el('templatePreview').rows[i];if(!tr)return;
+  const tr=item.previewTr;if(!tr)return;
   const points=item.parts||[];
   const subtotal=points.every(Number.isFinite)?points.reduce((a,b)=>a+b,0):NaN;
   const delta=item.found?round2(subtotal-item.target):null;
@@ -243,7 +243,7 @@ function refreshTotals(){
 function fillTemplate(){
  if(!template||!preview.length||!mapped)throw Error('입력안을 먼저 생성하세요.');
  refreshTotals();
- if(el('templateDownload').disabled){const diffs=mapped.attendanceDiff||[];if(diffs.length&&!el('templateAttendanceConfirm').checked)throw Error('출석 점수 차이 '+diffs.length+'명: '+diffs.map(x=>x.name+'('+x.id+') LMS '+x.lms+'점 / 학교 '+x.school+'점').join(' · ')+' — 상단의 출석 점수 차이 확인 체크 후 다운로드하세요.');const bad=preview.filter((item,i)=>{const tr=el('templatePreview').rows[i];return tr?.querySelector('.partState')?.textContent&&!tr.querySelector('.partState').textContent.startsWith('정상')});throw Error('입력안 검증 오류: '+bad.slice(0,8).map(x=>x.name+'('+x.id+')').join(', ')+(mapped.mismatch.length?' · '+mapped.mismatch.slice(0,3).join('; '):'')+'. 학생별 상태를 확인하세요.');}
+ if(el('templateDownload').disabled){const diffs=mapped.attendanceDiff||[];if(diffs.length&&!el('templateAttendanceConfirm').checked)throw Error('출석 점수 차이 '+diffs.length+'명: '+diffs.map(x=>x.name+'('+x.id+') LMS '+x.lms+'점 / 학교 '+x.school+'점').join(' · ')+' — 상단의 출석 점수 차이 확인 체크 후 다운로드하세요.');const bad=preview.filter((item,i)=>{const tr=item.previewTr;return tr?.querySelector('.partState')?.textContent&&!tr.querySelector('.partState').textContent.startsWith('정상')});throw Error('입력안 검증 오류: '+bad.slice(0,8).map(x=>x.name+'('+x.id+')').join(', ')+(mapped.mismatch.length?' · '+mapped.mismatch.slice(0,3).join('; '):'')+'. 학생별 상태를 확인하세요.');}
  // 원본 ArrayBuffer에서 직접 다시 읽어 불필요한 읽기/쓰기 왕복과 서식 손상을 방지합니다.
  const wb=XLSX.read(templateSource,{type:'array',cellStyles:true});
  const ws=wb.Sheets[wb.SheetNames[0]],{h,fields}=mapped;
@@ -312,5 +312,6 @@ el('skillReset').addEventListener('click',()=>clearPreview('배점 구성을 초
 el('templateBasis').addEventListener('change',()=>{if(!window.gradeflowGeneral?.active)clearPreview('기준 점수를 변경했습니다. 입력안을 다시 생성하세요.')});
 el('templateTypeMode').addEventListener('change',()=>{if(template&&templateRows.length){try{initializeTemplateType()}catch(e){window.gradeflowGeneral?.reset();el('templateDownload').disabled=true;el('templateTypeUploadStatus').textContent='선택 오류: '+e.message;info('선택한 양식 유형이 일치하지 않습니다: '+e.message,true)}}else el('templateTypeUploadStatus').textContent='선택한 유형으로 3번 XLSX 파일을 업로드하세요.'});
 el('templateGradeException').addEventListener('change',refreshTotals);
+window.gradeflowCompetency={get records(){return preview}};
 el('templateAttendanceConfirm').addEventListener('change',refreshTotals);
 })();
