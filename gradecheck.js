@@ -9,7 +9,7 @@
  const headerRowIndex=matrix=>matrix.findIndex(row=>{let h=row.map(norm);return h.includes('학번')&&h.includes('최종성적')});
  const expected=(student)=>canon(student.grade);
  function message(msg,error=false){$('finalGradeMsg').textContent=msg;$('finalGradeMsg').style.color=error?'#b42318':'#226a42'}
- function clear(){compared=[];$('finalGradeHead').replaceChildren();$('finalGradeRows').replaceChildren();$('finalGradeStats').textContent='';}
+ function clear(){compared=[];$('finalGradeHead').replaceChildren();$('finalGradeRows').replaceChildren();$('finalGradeStats').textContent='';$('attendanceFPanel').style.display='none';$('attendanceFNames').textContent='';}
  function refresh(){
   clear();
   if(!finalGrades.size){message('LMS 최종성적 파일을 추가하면, 성적 산출 후 확정 학점과 비교합니다.');return}
@@ -48,8 +48,17 @@
     if(st.attendance===0&&original!=='F'&&!attendanceFOverrides.has(norm(st.id)))row.style.background='#fff1e8';
     else if(!st.same)row.style.background='#fff0ee';
   }
-  const zeroChanges=compared.filter(x=>x.attendance===0&&attendanceFOverrides.has(norm(x.id))).length;
-  const zeroPending=compared.filter(x=>x.attendance===0&&canon(finalGrades.get(norm(x.id))?.grade)!=='F'&&!attendanceFOverrides.has(norm(x.id))).length;
+  const candidates=compared.filter(x=>x.attendance===0&&canon(finalGrades.get(norm(x.id))?.grade)!=='F');
+  const pending=candidates.filter(x=>!attendanceFOverrides.has(norm(x.id)));
+  const zeroChanges=candidates.length-pending.length,zeroPending=pending.length;
+  const panel=$('attendanceFPanel');
+  panel.style.display=candidates.length?'block':'none';
+  $('attendanceFNames').textContent=candidates.map((x,i)=>{
+   const original=canon(finalGrades.get(norm(x.id))?.grade);
+   return (i+1)+'. '+x.name+' ('+x.id+') · LMS 확정 '+original+' → F · '+(attendanceFOverrides.has(norm(x.id))?'F 처리 확인 완료':'F 처리 미확인');
+  }).join('\n');
+  $('attendanceFBulkApply').disabled=!pending.length;
+  $('attendanceFBulkApply').textContent=pending.length?'미확인 '+pending.length+'명 모두 F로 처리':'F 처리 확인 완료 ('+candidates.length+'명)';
   $('finalGradeStats').textContent='학번 일치 '+compared.length+'명 / LMS 확정 '+finalGrades.size+'명 · 학점 일치 '+matches.length+'명 · 불일치 '+mismatch.length+'명 · 누락 '+(officialMissing.length+calculatedMissing.length)+'명 · 출석 0점 F 확인 '+zeroChanges+'명 · F 적용 미확인 '+zeroPending+'명';
   if(zeroPending)message('출석 0점인데 LMS 확정 학점이 F가 아닌 학생 '+zeroPending+'명의 [F로 처리] 체크가 필요합니다.',true);
   else if(officialMissing.length||calculatedMissing.length)message('학번이 누락된 학생이 있습니다. 최종 양식 생성 전에 파일을 확인하세요.',true);
@@ -64,7 +73,7 @@
   const mismatches=compared.filter(x=>!x.same&&!(x.attendance===0&&attendanceFOverrides.has(norm(x.id))));
   if(mismatches.length&&!$('officialPriority').checked){const manualAccepted=$('confirmManual')?.checked&&mismatches.every(x=>{const st=result.find(s=>norm(s.id)===norm(x.id));return st&&st.grade!==st.baseGrade});if(!manualAccepted)throw Error('LMS 최종 성적과 '+mismatches.length+'명의 학점이 다릅니다. [확정 학점 우선 사용] 또는 모든 불일치 학생의 수동 수정 확인이 필요합니다.');}
   const invalid=compared.filter(x=>x.attendance===0&&x.final!=='F');
-  if(invalid.length)throw Error('출석 0점 학생 '+invalid.length+'명의 F 처리 확인이 필요합니다. 3번 비교표에서 해당 학생의 [F로 처리]를 체크하세요.');
+  if(invalid.length)throw Error('출석 0점 학생 '+invalid.length+'명의 F 처리 확인이 필요합니다. 3번 위쪽의 [출석 0점 · F 처리 대상 학생] 목록에서 이름·학번을 확인하고 [모두 F로 처리] 버튼을 누르거나 개별 체크해 주세요.');
   return true;
  }
  function resolvedGrade(st){if(st.attendance===0&&attendanceFOverrides.has(norm(st.id)))return 'F';if($('officialPriority').checked){const official=finalGrades.get(norm(st.id));if(official)return official.grade;}if(st.grade!==st.baseGrade&&$('confirmManual')?.checked)return st.grade;return st.grade}
@@ -95,6 +104,15 @@
     refresh();
   }catch(e){finalGrades=new Map();attendanceFOverrides.clear();lastOfficialMode=null;clear();message('최종 성적 파일 분석 실패: '+e.message,true)}
  }
+ $('attendanceFBulkApply').addEventListener('click',()=>{
+  const candidates=compared.filter(x=>x.attendance===0&&canon(finalGrades.get(norm(x.id))?.grade)!=='F'&&!attendanceFOverrides.has(norm(x.id)));
+  if(!candidates.length)return;
+  for(const st of candidates)attendanceFOverrides.add(norm(st.id));
+  $('attendanceFActionStatus').textContent='출석 0점 학생 '+candidates.length+'명 F 처리 확인 완료. 원본 LMS 확정 성적 파일은 변경되지 않습니다.';
+  refresh();
+  window.gradeflowGeneral?.invalidateForGradeChange?.();
+  window.gradeflowCompetency?.invalidateForGradeChange?.();
+ });
  window.gradeflowLoadFinalGrade=receive;
  $('officialPriority').addEventListener('change',refresh);
  $('calc').addEventListener('click',()=>queueMicrotask(refresh));
