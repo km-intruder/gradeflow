@@ -177,7 +177,7 @@
     const key=ref(st.ri,ci),old=ws[key]||{};ws[key]={...old,t:'n',v};delete ws[key].f;
    }
   }
-  const audit=[['학번','이름','출석(LMS)','중간 입력(40)','기말 입력(40)','최종 합계','LMS 원점수','최종 확정 학점','환산 학점','중간 환산 원본','기말 환산 원본','상담/중간 LMS 원본','퀴즈/기말 LMS 원본','원본 합계','조정 차이','점수 변경','변경 확인'],...state.records.map(st=>{const sum=r2(st.attendance+st.mid+st.fin),original=r2(st.attendance+st.sourceMid+st.sourceFin),changed=st.mid!==st.sourceMid||st.fin!==st.sourceFin;return [st.id,st.name,st.attendance,st.mid,st.fin,sum,st.raw,st.official,grade(sum,st.attendance),st.sourceMid,st.sourceFin,st.midRaw,st.finRaw,original,r2(sum-original),changed?'Y':'N',changed&&$('generalEditConfirm').checked?'확인':'변경 없음']})];
+  const audit=[['학번','이름','출석(LMS)','중간 입력(40)','기말 입력(40)','최종 합계','LMS 원점수','최종 확정 학점','환산 학점','중간 환산 원본','기말 환산 원본','상담/중간 LMS 원본','퀴즈/기말 LMS 원본','원본 합계','조정 차이','점수 변경','변경 확인','LMS 원래 확정 학점','출석 0점 F 처리'],...state.records.map(st=>{const sum=r2(st.attendance+st.mid+st.fin),original=r2(st.attendance+st.sourceMid+st.sourceFin),changed=st.mid!==st.sourceMid||st.fin!==st.sourceFin;return [st.id,st.name,st.attendance,st.mid,st.fin,sum,st.raw,st.official,grade(sum,st.attendance),st.sourceMid,st.sourceFin,st.midRaw,st.finRaw,original,r2(sum-original),changed?'Y':'N',changed&&$('generalEditConfirm').checked?'확인':'변경 없음',window.gradeflowGradeCheck.originalGrade(st.student),window.gradeflowGradeCheck.isAttendanceOverride(st.id)?'확인 적용':'해당 없음']})];
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(audit),'성적 입력 검증');
   const bytes=XLSX.write(wb,{type:'array',bookType:'xlsx',cellStyles:true});
   const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
