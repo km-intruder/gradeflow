@@ -11,7 +11,7 @@
 <div style="overflow-x:auto"><table><thead><tr><th>A+</th><th>A</th><th>B+</th><th>B</th><th>C+</th><th>C</th><th>D+</th><th>D</th><th>F</th></tr></thead>
 <tbody><tr><td>95점~</td><td>90~94.99</td><td>85~89.99</td><td>80~84.99</td><td>75~79.99</td><td>70~74.99</td><td>65~69.99</td><td>60~64.99</td><td>60점 미만</td></tr></tbody></table></div>
 <p style="font-size:14px;margin:8px 0">절대평가는 학생 순위와 배정 비율을 사용하지 않습니다. <strong>출석 0점은 무조건 F</strong>이며, 별도의 보정 선택이 없으면 원점수를 그대로 적용합니다.</p>
-</div><div id="rates"></div><div id="noAOption" style="display:none;background:#f0f7ff;border:1px solid #b8d4f0;border-radius:9px;padding:14px;margin:12px 0"><label style="font-weight:700"><input type="checkbox" id="noA"> A+·A0 없이 성적 보정하기 (B+~D0)</label><p style="margin:7px 0 0;font-size:14px;color:#43566d">외국인 원점수 평가 전용 · F 확정자를 제외한 학생의 원점수를 <strong>60~89.99점</strong>으로 비례 보정합니다. 최고점은 B+, 최저점은 D0가 되며, 기존 F 학생도 구제될 수 있습니다. 출석 0점 등 확정 F는 그대로 유지합니다.</p></div><p id="rateSum"></p><p id="warn"></p><p><strong>출석 점수가 0점인 학생은 시험 및 총점과 관계없이 무조건 F입니다.</strong> 출석 점수 열을 자동으로 찾아 적용합니다.</p><label><input type="checkbox" id="zero" checked>총점 0점 학생도 F 처리</label><label><input type="checkbox" id="include" checked>확정 F 학생을 평가 인원에 포함</label><p>개별 F 지정은 아래 학생 목록에서 할 수 있습니다. 동점자는 같은 학점으로 처리하며 정원을 초과하면 다음 등급으로 이동합니다.</p><button id="calc">성적 산출</button><button id="reset">초기화</button><p id="msg"></p></section><section><h2>3. LMS 최종 성적과 학점 비교</h2><p>두 파일을 업로드하고 성적을 산출하면 <strong>학번을 기준</strong>으로 학점 일치 여부를 검증합니다. 불일치가 있다면 확인 후 아래 옵션을 선택할 수 있습니다.</p><label><input id="officialPriority" type="checkbox"> <strong>불일치 시 LMS 최종 확정 학점을 입력 양식에 우선 사용</strong></label><p style="font-size:14px;color:#43566d">예: 서주형의 LMS 최종 학점 D를 사용하려면 이 항목을 체크하세요. 해당 학생의 점수는 6번에서 별도로 확인·조정할 수 있습니다.</p><p style="font-size:14px;color:#6b4b16">선택하면 GradeFlow에서 계산한 학점과 달라도 확정 학점을 출력합니다. 단, 출석 0점의 확정 성적이 F가 아닌 경우에는 데이터 검토가 필요하므로 입력을 중단합니다.</p><p id="finalGradeStats"></p><div class="scroll"><table><thead id="finalGradeHead"></thead><tbody id="finalGradeRows"></tbody></table></div></section><section><h2>4. 성적 상한 확인 및 학생별 수정</h2>
+</div><div id="rates"></div><div id="noAOption" style="display:none;background:#f0f7ff;border:1px solid #b8d4f0;border-radius:9px;padding:14px;margin:12px 0"><label style="font-weight:700"><input type="checkbox" id="noA"> A+·A0 없이 성적 보정하기 (B+~D0)</label><p style="margin:7px 0 0;font-size:14px;color:#43566d">외국인 원점수 평가 전용 · F 확정자를 제외한 학생의 원점수를 <strong>60~89.99점</strong>으로 비례 보정합니다. 최고점은 B+, 최저점은 D0가 되며, 기존 F 학생도 구제될 수 있습니다. 출석 0점 등 확정 F는 그대로 유지합니다.</p></div><p id="rateSum"></p><p id="warn"></p><p><strong>출석 점수가 0점인 학생은 시험 및 총점과 관계없이 무조건 F입니다.</strong> 출석 점수 열을 자동으로 찾아 적용합니다.</p><label><input type="checkbox" id="zero" checked>총점 0점 학생도 F 처리</label><label><input type="checkbox" id="include" checked>확정 F 학생을 평가 인원에 포함</label><p>개별 F 지정은 아래 학생 목록에서 할 수 있습니다. 동점자는 같은 학점으로 처리하며 정원을 초과하면 다음 등급으로 이동합니다.</p><button id="calc">성적 산출</button><button id="reset">초기화</button><p id="msg"></p></section><section><h2>3. LMS 최종 성적과 학점 비교</h2><p>두 파일을 업로드하고 성적을 산출하면 <strong>학번을 기준</strong>으로 학점 일치 여부를 검증합니다. 불일치가 있다면 확인 후 아래 옵션을 선택할 수 있습니다.</p><label><input id="officialPriority" type="checkbox"> <strong>불일치 시 LMS 최종 확정 학점을 입력 양식에 우선 사용</strong></label><p style="font-size:14px;color:#43566d">예: 서주형의 LMS 최종 학점 D를 사용하려면 이 항목을 체크하세요. 해당 학생의 점수는 6번에서 별도로 확인·조정할 수 있습니다.</p><p style="font-size:14px;color:#6b4b16">선택하면 GradeFlow에서 계산한 학점과 달라도 LMS 최종 성적을 사용합니다. <strong>출석이 0점인데 LMS 최종 성적이 F가 아닌 학생은 비교표의 [F로 처리]를 체크</strong>하여 F로 확정할 수 있습니다. 원본 LMS 최종 성적은 변경하지 않고 조정 내역을 별도 표시합니다.</p><p id="finalGradeStats"></p><div class="scroll"><table><thead id="finalGradeHead"></thead><tbody id="finalGradeRows"></tbody></table></div></section><section><h2>4. 성적 상한 확인 및 학생별 수정</h2>
 <p id="capStatus" role="status">성적 산출 후 A등급 상한과 현재 인원을 표시합니다.</p>
 <label><input type="checkbox" id="editGrades"> 학생별 학점 수정 활성화 (수정 사유 검토 필요)</label>
 <label><input type="checkbox" id="capException"> A등급 상한 초과 예외 승인 (학교 성적처리 규정 확인 필요)</label><label><input type="checkbox" id="confirmManual"> 수동 수정 학점 및 LMS 최종 성적과의 차이 확인 후 확정</label>
@@ -34,7 +34,12 @@
 <p style="font-size:13px;color:#705421">LMS 출석 점수와 대학 입력 양식의 출석이 다릅니다. 차이의 근거를 확인하고 선택하세요. 체크하지 않으면 다운로드를 중단합니다.</p>
 </div><label style="display:block;padding:9px;background:#fff8e8;border-radius:7px"><input id="templateGradeException" type="checkbox"> <strong>상대평가 등으로 점수 환산 학점과 확정 학점이 다른 경우, 불일치를 확인하고 다운로드 허용</strong></label><p style="font-size:14px;color:#815223">절대평가에서는 고정 점수 기준으로, 상대평가에서는 보정 점수와 확정 학점의 관계를 확인합니다. 기본적으로 출석+직무역량 점수의 합계와 학점 구간(A+ 95점 이상, A 90점 이상 등)을 비교합니다. 상대평가 학점은 점수 구간과 다를 수 있으므로 실제 입력 규정을 검토한 뒤에만 예외를 허용하세요. 출석 0점은 무조건 F입니다. <strong>보정 총점이 출석+직무역량 최대 80점을 초과하면, 확정 학점을 유지할 수 있는 경우에 한해 80점 상한을 자동 적용</strong>하고 학생별 조정 내역을 표시합니다.</p>
 <p style="font-size:14px;background:#fff4da;padding:10px;border-radius:7px">직무역량 점수는 기본적으로 합계를 배점에 비례하여 <b>소수점 없는 정수로 임시 배분한 점수</b>입니다. 나머지는 마지막 평가 항목부터 더합니다. 전체 합계가 소수점이면 가까운 정수로 반올림합니다. 실제 평가 증빙과 다르면 학생별 칸에서 직접 수정하세요. 출석 0점 학생은 평가 점수와 관계없이 F를 유지합니다. 공식 양식의 학번/이름/출석 및 기존 행 순서를 보존합니다.</p>
-<div class="scroll"><table><thead id="templatePreviewHead"></thead><tbody id="templatePreview"></tbody></table></div><div id="generalBulkAdjustment" style="display:none;margin:14px 0;padding:12px;border:1px solid #c4d5ec;border-radius:9px;background:#f5f9ff">
+<div id="templateSortBar" style="margin:14px 0 8px;display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+<strong>6번 결과 정렬</strong>
+<label>기준 <select id="templateSortKey"><option value="original">학교 양식 원본 순서</option><option value="id">학번</option><option value="name">이름</option><option value="attendance">출석</option><option value="raw">원점수</option><option value="total">최종 합산 점수</option><option value="grade">최종 확정 학점</option></select></label>
+<label>순서 <select id="templateSortDirection"><option value="asc">오름차순</option><option value="desc">내림차순</option></select></label>
+<span style="color:#52657c;font-size:13px">화면만 정렬하며 다운로드하는 학교 양식의 학생 행 순서는 유지됩니다.</span>
+</div><div class="scroll"><table><thead id="templatePreviewHead"></thead><tbody id="templatePreview"></tbody></table></div><div id="generalBulkAdjustment" style="display:none;margin:14px 0;padding:12px;border:1px solid #c4d5ec;border-radius:9px;background:#f5f9ff">
 <strong>일반 성적 · 최종 점수 일괄 조정</strong><p id="generalBulkSummary" role="status" style="font-size:14px;margin:8px 0"></p>
 <button id="generalDistributeDifference" type="button">점수 차이 중간·기말에 정수로 나눠 반영</button>
 <p id="generalBulkResult" role="status" style="font-size:13px;margin:8px 0"></p></div>
@@ -59,4 +64,35 @@ XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(baseSheet),'성적');
 XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(competenceSheet),'직무역량 평가');
 XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(settings),'다운로드 설정');window.gradeflowReview?.appendChangeSheet(book);
 XLSX.writeFile(book,filename.replace(/\.xlsx$/i,'')+'_직무역량_성적산출.xlsx');$('exportMsg').textContent='다운로드 완료: '+items.length+'명, '+fields.length+'개 직무역량 평가 항목';
-}catch(e){$('exportMsg').textContent='다운로드 중단: '+e.message;}};$('reset').onclick=()=>{students=[];data=[];filename='';sortKey='rank';sortDir='asc';$('noA').checked=false;configureCompetencies(2);$('skillBasis').value='raw';$('exportSort').value='screen';$('file').value='';invalidate();$('msg').textContent='초기화 완료'};document.querySelectorAll('[data-sort]').forEach(btn=>btn.addEventListener('click',()=>{const k=btn.dataset.sort;if(k==='grade'&&!result.length)return;if(sortKey===k)sortDir=sortDir==='asc'?'desc':'asc';else{sortKey=k;sortDir=k==='raw'||k==='grade'?'desc':'asc'}render()}));window.gradeflowLoadLmsFile=loadLmsFile;defaults();</script><script src="./review.js?v=1"></script><script src="./gradecheck.js?v=6"></script><script src="./general-template.js?v=6"></script><script src="./template.js?v=14"></script><script src="./dropzones.js?v=3"></script></html>
+}catch(e){$('exportMsg').textContent='다운로드 중단: '+e.message;}};$('reset').onclick=()=>{students=[];data=[];filename='';sortKey='rank';sortDir='asc';$('noA').checked=false;configureCompetencies(2);$('skillBasis').value='raw';$('exportSort').value='screen';$('file').value='';invalidate();$('msg').textContent='초기화 완료'};document.querySelectorAll('[data-sort]').forEach(btn=>btn.addEventListener('click',()=>{const k=btn.dataset.sort;if(k==='grade'&&!result.length)return;if(sortKey===k)sortDir=sortDir==='asc'?'desc':'asc';else{sortKey=k;sortDir=k==='raw'||k==='grade'?'desc':'asc'}render()}));window.gradeflowLoadLmsFile=loadLmsFile;defaults();</script><script src="./review.js?v=1"></script><script src="./gradecheck.js?v=7"></script><script src="./general-template.js?v=7"></script><script src="./template.js?v=15"></script><script src="./dropzones.js?v=3"></script><script>
+(function(){
+ const $=id=>document.getElementById(id);
+ const order=['A+','A','B+','B','C+','C','D+','D','F'];
+ function sortPreview(){
+  const body=$('templatePreview'),heading=$('templatePreviewHead').rows[0];
+  if(!heading||!body.rows.length)return;
+  const key=$('templateSortKey').value,dir=$('templateSortDirection').value==='desc'?-1:1;
+  const headers=[...heading.cells].map(c=>c.textContent.trim());
+  const aliases={id:['학번'],name:['이름','성명'],attendance:['LMS 출석','출석'],raw:['원점수','환산 원본 합계','원래 보정 총점'],total:['출석 포함 합계','출석+직무역량 총점'],grade:['LMS 최종 학점','확정 학점']};
+  const ix=key==='original'?-1:headers.findIndex(h=>aliases[key]?.some(a=>h===a));
+  const rows=[...body.rows];
+  const extract=row=>{
+   if(ix<0)return Number(row.dataset.originalIndex||0);
+   const val=row.cells[ix]?.textContent?.trim()??'';
+   if(key==='grade'){const n=order.indexOf(val.replace(/0$/,''));return n<0?99:n}
+   if(key==='id'||key==='name')return val;
+   const n=Number(val);return Number.isFinite(n)?n:-Infinity;
+  };
+  const collator=new Intl.Collator('ko-KR',{numeric:true,sensitivity:'base'});
+  rows.sort((a,b)=>{
+   const va=extract(a),vb=extract(b);
+   const cmp=typeof va==='string'||typeof vb==='string'?collator.compare(String(va),String(vb)):va-vb;
+   return cmp*dir||Number(a.dataset.originalIndex||0)-Number(b.dataset.originalIndex||0);
+  });
+  rows.forEach(row=>body.appendChild(row));
+ }
+ window.gradeflowSortPreview=sortPreview;
+ $('templateSortKey').addEventListener('change',sortPreview);
+ $('templateSortDirection').addEventListener('change',sortPreview);
+})();
+</script></html>
