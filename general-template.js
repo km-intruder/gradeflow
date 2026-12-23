@@ -123,7 +123,7 @@
   for(const label of ['학번','이름','LMS 출석','원본 상담/중간','원본 퀴즈/기말','중간 환산(40)','기말 환산(40)','중간 입력(40)','기말 입력(40)','출석 포함 합계','환산 원본 합계','점수 차이','LMS 최종 학점','점수 기준 학점','검토']){const el=document.createElement('th');el.textContent=label;th.append(el)}
   const body=$('templatePreview');body.replaceChildren();
   records.forEach((item,i)=>{
-   const row=body.insertRow();const put=v=>row.insertCell().textContent=v;
+   const row=body.insertRow();row.dataset.originalIndex=i;item.previewTr=row;const put=v=>row.insertCell().textContent=v;
    put(item.id);put(item.name);put(item.attendance);put(item.midRaw);put(item.finRaw);put(item.sourceMid);put(item.sourceFin);
    for(const key of ['mid','fin']){
     const inp=document.createElement('input');inp.type='number';inp.min='0';inp.max='40';inp.step='1';inp.style.width='76px';inp.value=item[key];inp.setAttribute('aria-label',item.name+' '+(key==='mid'?'중간':'기말'));inp.addEventListener('input',()=>{item[key]=inp.value===''?NaN:Number(inp.value);item.autoProposed=false;refresh()});row.insertCell().append(inp);
@@ -132,14 +132,14 @@
   });
   $('generalEditConfirm').checked=false;
   $('generalBulkResult').textContent='2번 LMS I열 최종 학점을 기준으로 점수를 비교합니다. 원본 점수는 유지되며, 아래 버튼을 눌러야 중간·기말 점수 조정안이 반영됩니다.';
-  refresh();
+  refresh();window.gradeflowSortPreview?.();
   $('templateMessage').textContent=issues.length?'일반 성적 입력안 생성 완료. 오류: '+issues.slice(0,5).join(' · '):'일반 성적 입력안 생성 완료. '+cols.midLabel+' → 중간(40), '+cols.finLabel+' → 기말(40). LMS 최종 학점은 2번 I열 기준입니다.';
  }
  function refresh(){
   if(!state||!state.records.length)return;
   let errors=0,gradeDifferences=0,edited=0;const explanations=[];
   state.records.forEach((st,i)=>{
-   const row=$('templatePreview').rows[i];
+   const row=st.previewTr;
    const valid=Number.isInteger(st.mid)&&Number.isInteger(st.fin)&&st.mid>=0&&st.mid<=40&&st.fin>=0&&st.fin<=40;
    const sum=valid?r2(st.attendance+st.mid+st.fin):NaN;
    const computed=valid?grade(sum,st.attendance):'오류';
@@ -196,7 +196,7 @@
    }
   }
   for(let i=0;i<state.records.length;i++){
-   const inputs=$('templatePreview').rows[i]?.querySelectorAll('input[type=number]');
+   const inputs=state.records[i].previewTr?.querySelectorAll('input[type=number]');
    if(inputs?.length===2){inputs[0].value=state.records[i].mid;inputs[1].value=state.records[i].fin}
   }
   $('generalEditConfirm').checked=false;
@@ -206,5 +206,5 @@
  $('generalDistributeDifference').addEventListener('click',distributeAll);
  $('generalEditConfirm').addEventListener('change',refresh);
  $('officialPriority').addEventListener('change',()=>{if(state&&state.records.length){try{prepare()}catch(e){$('templateMessage').textContent=e.message;$('templateDownload').disabled=true}}});
- window.gradeflowGeneral={isGeneral,load,prepare,download,reset,get active(){return !!state}};
+ window.gradeflowGeneral={isGeneral,load,prepare,download,reset,get active(){return !!state},invalidateForGradeChange(){if(state?.records?.length){try{prepare()}catch(e){$('templateMessage').textContent=e.message;$('templateDownload').disabled=true}}}};
 })();
