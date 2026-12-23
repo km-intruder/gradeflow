@@ -39,6 +39,7 @@
        if(box.checked)attendanceFOverrides.add(norm(st.id));else attendanceFOverrides.delete(norm(st.id));
        refresh();
        window.gradeflowGeneral?.invalidateForGradeChange?.();
+       window.gradeflowCompetency?.invalidateForGradeChange?.();
       });
       zeroCell.append(box);
       zeroCell.append(document.createTextNode(' F로 처리'));
@@ -47,8 +48,11 @@
     if(st.attendance===0&&original!=='F'&&!attendanceFOverrides.has(norm(st.id)))row.style.background='#fff1e8';
     else if(!st.same)row.style.background='#fff0ee';
   }
-  $('finalGradeStats').textContent='학번 일치 '+compared.length+'명 / LMS 확정 '+finalGrades.size+'명 · 학점 일치 '+matches.length+'명 · 불일치 '+mismatch.length+'명 · 누락 '+(officialMissing.length+calculatedMissing.length)+'명';
-  if(officialMissing.length||calculatedMissing.length)message('학번이 누락된 학생이 있습니다. 최종 양식 생성 전에 파일을 확인하세요.',true);
+  const zeroChanges=compared.filter(x=>x.attendance===0&&attendanceFOverrides.has(norm(x.id))).length;
+  const zeroPending=compared.filter(x=>x.attendance===0&&canon(finalGrades.get(norm(x.id))?.grade)!=='F'&&!attendanceFOverrides.has(norm(x.id))).length;
+  $('finalGradeStats').textContent='학번 일치 '+compared.length+'명 / LMS 확정 '+finalGrades.size+'명 · 학점 일치 '+matches.length+'명 · 불일치 '+mismatch.length+'명 · 누락 '+(officialMissing.length+calculatedMissing.length)+'명 · 출석 0점 F 확인 '+zeroChanges+'명 · F 적용 미확인 '+zeroPending+'명';
+  if(zeroPending)message('출석 0점인데 LMS 확정 학점이 F가 아닌 학생 '+zeroPending+'명의 [F로 처리] 체크가 필요합니다.',true);
+  else if(officialMissing.length||calculatedMissing.length)message('학번이 누락된 학생이 있습니다. 최종 양식 생성 전에 파일을 확인하세요.',true);
   else if(mismatch.length)message('학점 불일치 '+mismatch.length+'명: 입력 양식 다운로드 전에 최종 성적을 우선 적용할지 명시적으로 선택하세요.',true);
   else message('모든 학생의 학점이 LMS 최종 성적과 일치합니다.');
   window.gradeflowReview?.update();
@@ -97,6 +101,6 @@
  $('file').addEventListener('change',()=>{clear();message('원점수 파일이 변경되었습니다. 성적을 다시 산출해 비교해 주세요.')});
  const observer=new MutationObserver(()=>{if(result.length&&finalGrades.size&&compared.length!==result.length)refresh()});
  observer.observe($('summary'),{childList:true,subtree:true});
- window.gradeflowGradeCheck={assertVerified,resolvedGrade,refresh,get attendanceFOverrides(){return new Set(attendanceFOverrides)},get hasFile(){return finalGrades.size>0},get gradingMode(){return finalGrades.size&&typeof lastOfficialMode==='string'?lastOfficialMode:null}};
+ window.gradeflowGradeCheck={assertVerified,resolvedGrade,refresh,get attendanceFOverrides(){return new Set(attendanceFOverrides)},originalGrade(st){return finalGrades.get(norm(st.id))?.grade??''},isAttendanceOverride(id){return attendanceFOverrides.has(norm(id))},get hasFile(){return finalGrades.size>0},get gradingMode(){return finalGrades.size&&typeof lastOfficialMode==='string'?lastOfficialMode:null}};
  refresh();
 })();
