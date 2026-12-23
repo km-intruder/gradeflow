@@ -2,6 +2,7 @@
 (function(){
  const $=id=>document.getElementById(id);
  let finalGrades=new Map(),finalRows=[],compared=[],fileName='',lastOfficialMode=null;
+ const attendanceFOverrides=new Set();
  const norm=v=>String(v??'').replace(/\s/g,'').trim();
  const canon=v=>{let s=norm(v).toUpperCase();if(s==='A0')s='A';if(s==='B0')s='B';if(s==='C0')s='C';if(s==='D0')s='D';return s};
  const allowed=new Set(['A+','A','B+','B','C+','C','D+','D','F']);
@@ -19,17 +20,32 @@
     const item=finalGrades.get(norm(st.id));
     if(!item){officialMissing.push(st);continue}
     used.add(norm(st.id));
-    const calculated=expected(st),final=canon(item.grade);
+    const calculated=expected(st),final=attendanceFOverrides.has(norm(st.id))?'F':canon(item.grade);
     const row={id:st.id,name:st.name,calculated,final,same:calculated===final,officialName:item.name,attendance:st.attendance};
     compared.push(row);(row.same?matches:mismatch).push(row);
   }
   for(const item of finalGrades.values())if(!used.has(item.id))calculatedMissing.push(item);
   const head=$('finalGradeHead').insertRow();
-  for(const label of ['학번','이름','GradeFlow 학점','LMS 최종 성적(I열)','판정']){const th=document.createElement('th');th.textContent=label;head.append(th)}
+  for(const label of ['학번','이름','GradeFlow 학점','LMS 최종 성적(I열)','적용 학점','출석 0점 F 처리','판정']){const th=document.createElement('th');th.textContent=label;head.append(th)}
   for(const st of compared){
     const row=$('finalGradeRows').insertRow();
-    for(const text of [st.id,st.name,st.calculated,st.final,st.same?'일치':'불일치'])row.insertCell().textContent=text;
-    if(!st.same)row.style.background='#fff0ee';
+    const original=finalGrades.get(norm(st.id))?.grade??'';
+    for(const value of [st.id,st.name,st.calculated,original,st.final])row.insertCell().textContent=value;
+    const zeroCell=row.insertCell();
+    if(st.attendance===0&&canon(original)!=='F'){
+      const box=document.createElement('input');box.type='checkbox';box.checked=attendanceFOverrides.has(norm(st.id));
+      box.setAttribute('aria-label',st.name+' 출석 0점 F 적용');
+      box.addEventListener('change',()=>{
+       if(box.checked)attendanceFOverrides.add(norm(st.id));else attendanceFOverrides.delete(norm(st.id));
+       refresh();
+       window.gradeflowGeneral?.invalidateForGradeChange?.();
+      });
+      zeroCell.append(box);
+      zeroCell.append(document.createTextNode(' F로 처리'));
+    }else zeroCell.textContent=st.attendance===0?'F 유지':'—';
+    row.insertCell().textContent=st.attendance===0&&original!=='F'&&!attendanceFOverrides.has(norm(st.id))?'F 적용 확인 필요':st.same?'일치':'불일치';
+    if(st.attendance===0&&original!=='F'&&!attendanceFOverrides.has(norm(st.id)))row.style.background='#fff1e8';
+    else if(!st.same)row.style.background='#fff0ee';
   }
   $('finalGradeStats').textContent='학번 일치 '+compared.length+'명 / LMS 확정 '+finalGrades.size+'명 · 학점 일치 '+matches.length+'명 · 불일치 '+mismatch.length+'명 · 누락 '+(officialMissing.length+calculatedMissing.length)+'명';
   if(officialMissing.length||calculatedMissing.length)message('학번이 누락된 학생이 있습니다. 최종 양식 생성 전에 파일을 확인하세요.',true);
@@ -41,13 +57,13 @@
   if(!finalGrades.size)throw Error('1단계에서 LMS 최종성적 파일을 추가해 학점을 확인해 주세요.');
   refresh();
   if(compared.length!==result.length||compared.length!==finalGrades.size)throw Error('학번이 일치하지 않는 학생이 있습니다. LMS 최종성적 파일을 확인하세요.');
-  const mismatches=compared.filter(x=>!x.same);
+  const mismatches=compared.filter(x=>!x.same&&!(x.attendance===0&&attendanceFOverrides.has(norm(x.id))));
   if(mismatches.length&&!$('officialPriority').checked){const manualAccepted=$('confirmManual')?.checked&&mismatches.every(x=>{const st=result.find(s=>norm(s.id)===norm(x.id));return st&&st.grade!==st.baseGrade});if(!manualAccepted)throw Error('LMS 최종 성적과 '+mismatches.length+'명의 학점이 다릅니다. [확정 학점 우선 사용] 또는 모든 불일치 학생의 수동 수정 확인이 필요합니다.');}
   const invalid=compared.filter(x=>x.attendance===0&&x.final!=='F');
-  if(invalid.length)throw Error('출석 0점인데 확정 학점이 F가 아닌 학생 '+invalid.length+'명이 있습니다. 원본 자료를 확인하세요.');
+  if(invalid.length)throw Error('출석 0점 학생 '+invalid.length+'명의 F 처리 확인이 필요합니다. 3번 비교표에서 해당 학생의 [F로 처리]를 체크하세요.');
   return true;
  }
- function resolvedGrade(st){if($('officialPriority').checked){const official=finalGrades.get(norm(st.id));if(official)return official.grade;}if(st.grade!==st.baseGrade&&$('confirmManual')?.checked)return st.grade;return st.grade}
+ function resolvedGrade(st){if(st.attendance===0&&attendanceFOverrides.has(norm(st.id)))return 'F';if($('officialPriority').checked){const official=finalGrades.get(norm(st.id));if(official)return official.grade;}if(st.grade!==st.baseGrade&&$('confirmManual')?.checked)return st.grade;return st.grade}
  async function receive(file){
   if(!file)return;
   if(!/\.xlsx$/i.test(file.name)){message('XLSX 파일만 선택해 주세요.',true);return}
@@ -69,11 +85,11 @@
        entries.set(id,{id,name:String(row[cn]??''),grade});
     }
     if(!entries.size)throw Error('최종 성적이 입력된 학생을 찾지 못했습니다.');
-    finalGrades=entries;lastOfficialMode=officialMode;fileName=file.name;if(officialMode==='0')$('officialPriority').checked=true;$('finalGradeFilename').textContent='선택한 파일: '+file.name;
+    attendanceFOverrides.clear();finalGrades=entries;lastOfficialMode=officialMode;fileName=file.name;if(officialMode==='0')$('officialPriority').checked=true;$('finalGradeFilename').textContent='선택한 파일: '+file.name;
     if(officialMode!==null&&$('mode').value!==officialMode){$('mode').value=officialMode;defaults();message('LMS 최종 성적 파일에 절대평가로 표기되어 있어 평가 방식을 자동 변경했습니다. 성적 산출을 다시 실행하세요.');}
     if(officialMode!==null)$('gradingModeDescription').textContent='LMS 최종 성적 파일에서 절대평가 확인: 학점 비율 제한 없이 원점수를 평가합니다.';
     refresh();
-  }catch(e){finalGrades=new Map();lastOfficialMode=null;clear();message('최종 성적 파일 분석 실패: '+e.message,true)}
+  }catch(e){finalGrades=new Map();attendanceFOverrides.clear();lastOfficialMode=null;clear();message('최종 성적 파일 분석 실패: '+e.message,true)}
  }
  window.gradeflowLoadFinalGrade=receive;
  $('officialPriority').addEventListener('change',refresh);
@@ -81,6 +97,6 @@
  $('file').addEventListener('change',()=>{clear();message('원점수 파일이 변경되었습니다. 성적을 다시 산출해 비교해 주세요.')});
  const observer=new MutationObserver(()=>{if(result.length&&finalGrades.size&&compared.length!==result.length)refresh()});
  observer.observe($('summary'),{childList:true,subtree:true});
- window.gradeflowGradeCheck={assertVerified,resolvedGrade,refresh,get hasFile(){return finalGrades.size>0},get gradingMode(){return finalGrades.size&&typeof lastOfficialMode==='string'?lastOfficialMode:null}};
+ window.gradeflowGradeCheck={assertVerified,resolvedGrade,refresh,get attendanceFOverrides(){return new Set(attendanceFOverrides)},get hasFile(){return finalGrades.size>0},get gradingMode(){return finalGrades.size&&typeof lastOfficialMode==='string'?lastOfficialMode:null}};
  refresh();
 })();
